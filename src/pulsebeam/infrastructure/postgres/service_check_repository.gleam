@@ -104,6 +104,30 @@ pub fn between(
   from: timestamp.Timestamp,
   to: timestamp.Timestamp,
 ) -> Result(List(service_check.ServiceCheck), PersistenceError) {
+  between_limited(connection, service_id, from, to, None)
+}
+
+/// The most recent observation within an inclusive time window.
+pub fn latest_between(
+  connection: pog.Connection,
+  service_id: service.ServiceId,
+  from: timestamp.Timestamp,
+  to: timestamp.Timestamp,
+) -> Result(Option(service_check.ServiceCheck), PersistenceError) {
+  case between_limited(connection, service_id, from, to, Some(1)) {
+    Ok([latest, ..]) -> Ok(Some(latest))
+    Ok([]) -> Ok(None)
+    Error(error) -> Error(error)
+  }
+}
+
+fn between_limited(
+  connection: pog.Connection,
+  service_id: service.ServiceId,
+  from: timestamp.Timestamp,
+  to: timestamp.Timestamp,
+  limit: Option(Int),
+) -> Result(List(service_check.ServiceCheck), PersistenceError) {
   let query =
     pog.query(
       "
@@ -119,11 +143,13 @@ pub fn between(
         AND checked_at >= $2::timestamptz
         AND checked_at <= $3::timestamptz
       ORDER BY checked_at DESC, id DESC
+      LIMIT $4::bigint
       ",
     )
     |> pog.parameter(service_id |> service.service_id_to_string |> pog.text)
     |> pog.parameter(pog.timestamp(from))
     |> pog.parameter(pog.timestamp(to))
+    |> pog.parameter(pog.nullable(pog.int, limit))
     |> pog.returning(check_row_decoder())
 
   case pog.execute(query, connection) {
