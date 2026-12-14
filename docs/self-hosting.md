@@ -37,8 +37,27 @@ by default. The web and monitor use different non-admin database roles.
    New accounts never get admin permissions from the website.
 4. Set `PULSEBEAM_MANAGED_HOSTS` to the exact HTTPS hostnames your operator
    permits people to monitor. Empty means the browser cannot add endpoints.
-   Apply env changes with the same Compose command. Admins publish services
-   via `/admin`; members add private services in `/my`.
+   Apply env changes with the same Compose command. Add private services in
+   `/my`; a private-only install does not need an administrator account.
+
+## Optional shared Status page
+
+New installations are private by default. Opening `/` takes you to sign-in
+or your private dashboard. With Status off, `/status`, legacy public catalog
+and detail URLs, public JSON, and public administration return 404.
+
+Set `PULSEBEAM_STATUS_ENABLED=true` in `.env.selfhost` and rerun Compose to
+enable Status. An admin can then publish selected services through `/admin`.
+Anyone who can reach your web instance can see their status and technical
+history without an account. Private services never appear. Existing
+`/services` and `/services/<id>` links and JSON paths still work; new links
+use `/status`. Keep the instance behind your network or VPN if the page is
+for internal use only.
+
+Comments, failure reports and moderation are off by default. To show them,
+also set `PULSEBEAM_STATUS_SOCIAL_ENABLED=true`. Following published services
+and receiving in-app incident alerts does not require comments or reports.
+Turning either setting off hides its features without deleting stored data.
 
 ## Network and data boundaries
 
@@ -68,6 +87,12 @@ only. Already instrumented installations with a migration ledger can rerun
 the migration job without reapplying DDL. If you applied 0003–0005 manually
 before using this stack, audit and baseline those migrations before pointing
 the migrator at that database; it will not silently infer them.
+
+On upgrade, keep your existing env file. If `PULSEBEAM_STATUS_ENABLED` is
+unset, the migration preserves Status only for databases with at least one
+already-published service at migration time (paused listings count).
+An explicit `false` overrides this behavior and always keeps Status off.
+An explicit `true` enables Status even with no published services yet.
 
 The CI exercises public and private HTTP boundaries with PostgreSQL and
 runs the self-host stack against a fresh short-lived volume, including a

@@ -18,7 +18,7 @@ Status badges pair inline SVG icons with text. The **Theme** menu offers
 With JavaScript disabled, the interface follows the system theme. CSS
 animations respect reduced-motion settings.
 
-### Community catalog
+### Shared Status page (optional)
 
 ![Public PulseBeam catalog in light mode with arrow, pause, and no-data status badges](docs/screenshots/community-catalog.png)
 
@@ -40,12 +40,12 @@ animations respect reduced-motion settings.
 
 ### My PulseBeam
 
-![Signed-in PulseBeam dashboard in dark mode with private services and favorites](docs/screenshots/my-pulsebeam.png)
+![Signed-in PulseBeam dashboard in dark mode with Status disabled and one private service](docs/screenshots/my-pulsebeam.png)
 
 <details>
 <summary>See the mobile layout</summary>
 
-<img src="docs/screenshots/community-mobile.png" width="390" alt="Mobile Community catalog in dark mode with stacked service cards and labeled SVG status badges">
+<img src="docs/screenshots/community-mobile.png" width="390" alt="Mobile Status catalog in dark mode with stacked service cards and labeled SVG status badges">
 
 </details>
 
@@ -53,8 +53,8 @@ animations respect reduced-motion settings.
 
 PulseBeam is designed around one shared Monitoring Engine and two experiences:
 
-- **PulseBeam Community** — a public catalog where people can follow the availability and history of widely used digital services.
-- **My PulseBeam** — a private area where users can monitor endpoints they own without publishing them to the community.
+- **Status** — an optional [shared page](docs/self-hosting.md#optional-shared-status-page) on your instance for services an administrator publishes. New self-hosted installations start private.
+- **My PulseBeam** — a private area where users can monitor endpoints they own without publishing them to Status.
 
 Both experiences use the same monitoring history; private services only appear in their owners’ accounts. See the [Product Vision](docs/vision.md) and [Requirements](docs/requirements.md).
 
