@@ -4,16 +4,16 @@ PulseBeam is an open-source project in progress, built with **Gleam** and the **
 
 The project follows an incremental software engineering approach, with documented requirements, architecture, implementation, tests, and technical decisions.
 
-> **Project status:** v0.5, **Public Web**. Run one self-hosted monitor with PostgreSQL history, live configuration, automatic pipeline recovery, and read-only availability and latency reports. The web platform is a later milestone.
+> **Project status:** v1.0 collaborative monitoring platform. Start a [self-hosted instance](docs/self-hosting.md) or run the monitor and web processes separately.
 
 ## Product vision
 
-PulseBeam is designed around one shared Monitoring Engine and two future experiences:
+PulseBeam is designed around one shared Monitoring Engine and two experiences:
 
 - **PulseBeam Community** — a public catalog where people can follow the availability and history of widely used digital services.
 - **My PulseBeam** — a private area where users can monitor endpoints they own without publishing them to the community.
 
-Both experiences are planned; they are not available as web applications yet. See the [Product Vision](docs/vision.md) and [Requirements](docs/requirements.md).
+Both experiences use the same monitoring history; private services only appear in their owners’ accounts. See the [Product Vision](docs/vision.md) and [Requirements](docs/requirements.md).
 
 ## What is implemented
 
@@ -60,9 +60,9 @@ On `gleam run`, enabled services are reloaded from PostgreSQL and old history st
 
 ## What's next
 
-v0.6 adds authenticated private monitoring. This release runs **one monitor instance per database**; it has no leader election, durable queue for interrupted checks or application-wide graceful shutdown. Only trusted operators should register URLs: checks originate from the monitor's network, including access to reachable internal endpoints.
+The v1.0 platform brings together the public catalog, private monitoring, in-app alerts and moderation. This release runs **one monitor instance per database**; it has no leader election, durable queue for interrupted checks or application-wide graceful shutdown. Only trusted operators should register URLs: checks originate from the monitor's network, including access to reachable internal endpoints.
 
-A public web UI, private user accounts, dashboards, alerts, and community interactions belong to later milestones.
+Use the web UI for the public catalog, owner-only dashboards, favorites, in-app alerts, comments, and failure reports.
 
 ## Technology
 
@@ -243,16 +243,17 @@ For design details, see [Architecture](docs/architecture.md), [Persistence Archi
 | v0.3 | Metrics and average latency | Completed |
 | v0.4 | Health Score | Completed |
 | v0.5 | Web platform and API | Completed |
-| v0.6 | My PulseBeam | Planned |
-| v0.7 | Community | Planned |
-| v0.8 | Favorites and alerts | Planned |
-| v0.9 | Reports, comments, and moderation | Planned |
-| v1.0 | Collaborative monitoring platform | Planned |
+| v0.6 | My PulseBeam | Completed |
+| v0.7 | Community | Completed |
+| v0.8 | Favorites and alerts | Completed |
+| v0.9 | Reports, comments, and moderation | Completed |
+| v1.0 | Collaborative monitoring platform | Completed |
 
 See the [Product Backlog](docs/backlog.md) for the detailed scope and acceptance criteria.
 
 ## Documentation
 
+- [Self-hosting](docs/self-hosting.md): run web, monitor, and PostgreSQL together.
 - [Public Web and API](docs/web.md): browse a read-only public catalog and history.
 - [Health Score](docs/health-score.md): monthly score, coverage and CSV history.
 - [Metrics CLI](docs/metrics.md): availability and average latency for 24h, 7d, and 30d.

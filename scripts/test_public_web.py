@@ -72,6 +72,7 @@ def test(host):
 
     detail = request(host, html + public_id + "?period=7d", 200)
     assert "<th scope=col>Latency (ms)</th>" in detail
+    assert "Monthly Health Score, 0 to 100" in detail
     assert "no-public-url-data" not in detail
     for route in (api, html):
         assert request(host, route + private_id, 404) == request(host, route + missing_id, 404)

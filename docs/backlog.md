@@ -236,17 +236,20 @@ Delivered scope:
 ## v0.5 — Web Platform — COMPLETED
 - [x] Read-only [web and JSON access](./web.md) for public services, metrics and accessible history.
 
-## v0.6 — My PulseBeam
+## v0.6 — My PulseBeam — COMPLETED
 Authentication, private endpoints, and private management area.
 
-## v0.7 — Community
+## v0.7 — Community — COMPLETED
 Public service catalog and Community service pages.
 
-## v0.8 — Favorites & Alerts
+## v0.8 — Favorites & Alerts — COMPLETED
 Favorite public services and incident notifications.
 
-## v0.9 — Social
+## v0.9 — Social — COMPLETED
 Reports, comments, and moderation.
 
-## v1.0 — Collaborative Monitoring Platform
+## v1.0 — Collaborative Monitoring Platform — COMPLETED
 Consolidate Monitoring Engine, My PulseBeam, Community, metrics, alerts, and Community interaction into the first complete product release.
+
+
+See the [self-hosting guide](./self-hosting.md) for the integrated v1.0 platform, scope, and operations.

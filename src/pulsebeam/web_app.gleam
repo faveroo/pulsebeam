@@ -1,0 +1,85 @@
+import envoy
+import gleam/erlang/process
+import gleam/int
+import gleam/io
+import gleam/list
+import gleam/option.{None, Some}
+import gleam/result
+import gleam/string
+import gleam/uri
+import pulsebeam/cli_args
+import pulsebeam/infrastructure/postgres/accounts
+import pulsebeam/infrastructure/postgres/connection
+import pulsebeam/web
+import pulsebeam/web/account_routes.{type Config, Config}
+import pulsebeam/web/community_routes
+
+fn config() -> Result(Config, Nil) {
+  use base <- result.try(envoy.get("PULSEBEAM_WEB_ORIGIN"))
+  use parsed <- result.try(uri.parse(base))
+  use origin <- result.try(uri.origin(parsed))
+  case origin == base, parsed.scheme, parsed.host {
+    True, Some("https"), Some(_) -> Ok(settings(origin, True))
+    True, Some("http"), Some(host)
+      if host == "127.0.0.1" || host == "localhost"
+    -> Ok(settings(origin, False))
+    _, _, _ -> Error(Nil)
+  }
+}
+
+fn settings(origin, secure) -> Config {
+  Config(
+    origin,
+    secure,
+    envoy.get("PULSEBEAM_REGISTRATION_OPEN") == Ok("true"),
+    string.split(result.unwrap(envoy.get("PULSEBEAM_MANAGED_HOSTS"), ""), ",")
+      |> list.map(string.trim)
+      |> list.filter(fn(host) { host != "" }),
+  )
+}
+
+pub fn main() -> Nil {
+  let host = result.unwrap(envoy.get("PULSEBEAM_WEB_BIND"), "127.0.0.1")
+  let port = int.parse(result.unwrap(envoy.get("PULSEBEAM_WEB_PORT"), "8080"))
+  case config(), envoy.get("PULSEBEAM_WEB_DATABASE_URL"), port {
+    Ok(config), Ok(url), Ok(port) if port > 0 && port <= 65_535 ->
+      case connection.start(process.new_name("pulsebeam_platform"), url) {
+        Error(_) -> cli_args.fail("Conexão da plataforma indisponível.")
+        Ok(db) ->
+          case
+            web.start_with(
+              db,
+              host,
+              port,
+              fn(req, database) {
+                case account_routes.handle(req, database, config) {
+                  Some(res) -> Some(res)
+                  None -> community_routes.handle(req, database, config)
+                }
+              },
+              web.monthly_health,
+            )
+          {
+            Error(_) -> cli_args.fail("Não foi possível iniciar a interface.")
+            Ok(_) -> {
+              let _ = process.spawn_unlinked(fn() { prune_sessions(db) })
+              process.sleep_forever()
+            }
+          }
+      }
+    _, _, _ ->
+      cli_args.fail(
+        "Configure PULSEBEAM_WEB_DATABASE_URL, porta válida e PULSEBEAM_WEB_ORIGIN HTTPS ou loopback HTTP.",
+      )
+  }
+}
+
+fn prune_sessions(db) -> Nil {
+  case accounts.prune_expired(db) {
+    Ok(_) -> Nil
+    Error(_) ->
+      io.println_error("Não foi possível expirar sessões do PulseBeam.")
+  }
+  process.sleep(3_600_000)
+  prune_sessions(db)
+}

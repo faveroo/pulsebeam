@@ -1,0 +1,78 @@
+name: pulsebeam-selfhost
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: pulsebeam
+      POSTGRES_DB: pulsebeam
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}"
+    volumes:
+      - platform_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U pulsebeam -d pulsebeam"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks: [database]
+
+  migrate:
+    image: postgres:17-alpine
+    entrypoint: ["/bin/sh", "/setup/migrate.sh"]
+    environment:
+      PGHOST: postgres
+      PGUSER: pulsebeam
+      PGDATABASE: pulsebeam
+      PGPASSWORD: "${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}"
+      PULSEBEAM_WEB_PASSWORD: "${PULSEBEAM_WEB_PASSWORD:?Set an alphanumeric web role password}"
+      PULSEBEAM_MONITOR_PASSWORD: "${PULSEBEAM_MONITOR_PASSWORD:?Set an alphanumeric monitor role password}"
+    volumes:
+      - ./db/migrations:/migrations:ro
+      - ./docker:/setup:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks: [database]
+
+  monitor:
+    build:
+      context: .
+      target: release
+    init: true
+    restart: unless-stopped
+    command: ["monitor"]
+    environment:
+      PULSEBEAM_DATABASE_URL: "postgres://pulsebeam_monitor:${PULSEBEAM_MONITOR_PASSWORD:?Set monitor role password}@postgres:5432/pulsebeam?sslmode=disable"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    networks: [database, outbound]
+
+  web:
+    build:
+      context: .
+      target: release
+    init: true
+    restart: unless-stopped
+    command: ["web"]
+    environment:
+      PULSEBEAM_WEB_BIND: 0.0.0.0
+      PULSEBEAM_WEB_PORT: 8080
+      PULSEBEAM_WEB_ORIGIN: "${PULSEBEAM_WEB_ORIGIN:-http://127.0.0.1:8080}"
+      PULSEBEAM_WEB_DATABASE_URL: "postgres://pulsebeam_web:${PULSEBEAM_WEB_PASSWORD:?Set web role password}@postgres:5432/pulsebeam?sslmode=disable"
+      PULSEBEAM_REGISTRATION_OPEN: "${PULSEBEAM_REGISTRATION_OPEN:-false}"
+      PULSEBEAM_MANAGED_HOSTS: "${PULSEBEAM_MANAGED_HOSTS:-}"
+    ports:
+      - "127.0.0.1:${PULSEBEAM_PORT:-8080}:8080"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    networks: [database, ingress]
+
+volumes:
+  platform_data:
+networks:
+  database:
+    internal: true
+  ingress:
+  outbound:

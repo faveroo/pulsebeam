@@ -1,3 +1,4 @@
+import envoy
 import gleam/bytes_tree
 import gleam/http/response.{type Response}
 import gleam/json
@@ -39,11 +40,16 @@ pub fn html(
   send(
     status,
     "text/html; charset=utf-8",
-    "<!doctype html><html lang=en><head><meta charset=utf-8><meta name=viewport content=\"width=device-width,initial-scale=1\"><title>"
+    "<!doctype html><html lang=pt-BR><head><meta charset=utf-8><meta name=viewport content=\"width=device-width,initial-scale=1\"><title>"
       <> escape(title)
       <> " · Pulsebeam</title><style>"
       <> css
-      <> "</style></head><body><header><nav aria-label=\"Main navigation\"><a href=\"/\">Pulsebeam</a><a href=\"/services\">Community</a></nav></header><main>"
+      <> "</style></head><body><header><nav aria-label=\"Main navigation\"><a href=\"/\">Pulsebeam</a><a href=\"/services\">Community</a>"
+      <> case envoy.get("PULSEBEAM_WEB_ORIGIN") {
+      Ok(_) -> "<a href='/my'>My PulseBeam</a>"
+      Error(_) -> ""
+    }
+      <> "</nav></header><main>"
       <> content
       <> "</main><footer>Pulsebeam · service observations</footer></body></html>",
   )

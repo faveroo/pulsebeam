@@ -1,0 +1,74 @@
+# Self-host Pulsebeam
+
+The default development setup (`compose.yaml`) and the self-hosted stack
+(`compose.selfhost.yaml`) are separate. The self-hosted stack builds the
+compiled BEAM application and starts PostgreSQL, a migration job, one monitor,
+and the web service. PostgreSQL has no host port; the UI binds to loopback
+by default. The web and monitor use different non-admin database roles.
+
+## First start
+
+1. Copy `.env.selfhost.example` to `.env.selfhost`. Set three different
+   passwords (run `openssl rand -hex 24` for each). The two application
+   passwords must be at least 32 hexadecimal characters because Compose
+   interpolates them into connection URLs. Do not commit this file.
+2. Run:
+
+   ```sh
+   docker compose --env-file .env.selfhost -f compose.selfhost.yaml up -d --build
+   curl --fail http://127.0.0.1:8080/healthz
+   ```
+
+   Visit `http://127.0.0.1:8080/` on that machine. If you change
+   `PULSEBEAM_PORT`, change the configured origin too. For SSH tunnel access,
+   forward the port to your loopback and use the corresponding origin.
+3. Registration is off by default. To create the first account in a trusted
+   environment, temporarily set `PULSEBEAM_REGISTRATION_OPEN=true` in the
+   env file, run the same Compose up command, and visit `/register`. Promote
+   that account as the database operator, substituting its username:
+
+   ```sh
+   docker compose --env-file .env.selfhost -f compose.selfhost.yaml \
+     exec postgres psql -U pulsebeam -d pulsebeam \
+     -c "UPDATE users SET role='admin' WHERE username='your_admin_username';"
+   ```
+
+   Return registration to `false` unless open enrollment is intentional.
+   New accounts never get admin permissions from the website.
+4. Set `PULSEBEAM_MANAGED_HOSTS` to the exact HTTPS hostnames your operator
+   permits people to monitor. Empty means the browser cannot add endpoints.
+   Apply env changes with the same Compose command. Admins publish services
+   via `/admin`; members add private services in `/my`.
+
+## Network and data boundaries
+
+- For internet-facing use, put the app behind an HTTPS reverse proxy, set
+  `PULSEBEAM_WEB_ORIGIN` to its exact browser origin, and keep the app port
+  loopback-only. Rate-limit `/login` and `/register` per source at that
+  proxy and impose header, body and connection limits. Do not expose a
+  direct bypass. Sample directives are in `docker/nginx.conf.example`.
+- The monitor verifies TLS and does not follow redirects. Allow only operator
+  trusted domains and enforce outbound firewall rules to limit where the monitor
+  can connect. A hostname allowlist by itself is not IP egress enforcement.
+- Alerts are delivered to the signed-in user's **in-app inbox**, not by mail,
+  Slack, SMS, or a third-party service. Comments and failure reports do not
+  modify technical status or Health Score. Admins hide content without
+  deleting authored evidence. Removing a public listing stops monitoring
+  it and keeps its check history.
+- Run one monitor per database. Back up the PostgreSQL volume; keep the
+  database and application secrets private.
+
+## Upgrade and testing
+
+Back up PostgreSQL before upgrading. Keep a production datastore separate
+from development/test. The migrator records applied files and can adopt the
+original two migration schema (v0.1 through v0.5); it keeps original service
+IDs and check history. Existing ownerless private services remain operator
+only. Already instrumented installations with a migration ledger can rerun
+the migration job without reapplying DDL. If you applied 0003–0005 manually
+before using this stack, audit and baseline those migrations before pointing
+the migrator at that database; it will not silently infer them.
+
+The CI exercises public and private HTTP boundaries with PostgreSQL and
+runs the self-host stack against a fresh short-lived volume, including a
+real monitor probe against the application's own health check.

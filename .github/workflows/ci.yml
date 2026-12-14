@@ -66,3 +66,47 @@ jobs:
           GRANT SELECT (id, service_id, checked_at, status, http_status, latency_ms) ON service_checks TO public_web;
           SQL
           python3 scripts/test_public_web.py
+      - name: Smoke test the collaborative platform and privacy boundaries
+        env:
+          PULSEBEAM_WEB_DATABASE_URL: postgres://pulsebeam_web:aaaa1111bbbb2222cccc3333dddd4444@127.0.0.1:5432/pulsebeam_test?sslmode=disable
+          PULSEBEAM_WEB_PASSWORD: "aaaa1111bbbb2222cccc3333dddd4444"
+          PULSEBEAM_MONITOR_PASSWORD: "bbbb1111cccc2222dddd3333eeee4444"
+        run: |
+          psql "$PULSEBEAM_DATABASE_URL" -v ON_ERROR_STOP=1 -f docker/roles.sql
+          python3 scripts/test_platform.py
+
+
+  self_host:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      POSTGRES_PASSWORD: "fixture-database-password"
+      PULSEBEAM_WEB_PASSWORD: "aaaa1111bbbb2222cccc3333dddd4444"
+      PULSEBEAM_MONITOR_PASSWORD: "bbbb1111cccc2222dddd3333eeee4444"
+      PULSEBEAM_PORT: "18080"
+      PULSEBEAM_WEB_ORIGIN: "http://127.0.0.1:18080"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Compile and start the self-hosted stack
+        run: docker compose -f compose.selfhost.yaml up -d --build
+      - name: Probe HTTP and verify the monitor persists a check
+        run: |
+          curl --fail --silent --show-error --retry 15 --retry-delay 2 --retry-all-errors --max-time 5 http://127.0.0.1:18080/healthz
+          docker compose -f compose.selfhost.yaml exec -T postgres psql -U pulsebeam -d pulsebeam -v ON_ERROR_STOP=1 <<'SQL'
+          INSERT INTO services (id,name,url,expected_status,interval_seconds,visibility)
+          VALUES ('90cd57f9-856b-4d69-9d12-2c1a391d2596','Selfhost fixture','http://web:8080/healthz',200,1,'community');
+          SQL
+          for attempt in $(seq 1 20); do
+            count=$(docker compose -f compose.selfhost.yaml exec -T postgres psql -U pulsebeam -d pulsebeam -Atqc               "SELECT count(*) FROM service_checks WHERE service_id='90cd57f9-856b-4d69-9d12-2c1a391d2596' AND status='up' AND http_status=200")
+            if [ "$count" -gt 0 ]; then exit 0; fi
+            sleep 2
+          done
+          exit 1
+      - name: Show stack logs on failure
+        if: failure()
+        run: docker compose -f compose.selfhost.yaml logs --no-color
+      - name: Remove disposable containers and volume
+        if: always()
+        run: docker compose -f compose.selfhost.yaml down -v
