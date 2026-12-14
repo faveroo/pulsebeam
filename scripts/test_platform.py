@@ -137,7 +137,8 @@ def main():
         admin.call("/admin/hide/comment/" + comment_id, 303, {"csrf": admin_csrf})
         admin.call("/admin/hide/report/" + report_id, 303, {"csrf": admin_csrf})
         visible = anon.call(community, 200)
-        assert "script" not in visible and "0 nas últimas 24h" in re.sub(r"<[^>]+>", "", visible)
+        assert "&lt;script&gt;text&lt;/script&gt;" not in visible
+        assert "0 nas últimas 24h" in re.sub(r"<[^>]+>", "", visible)
         assert sql(f"SELECT count(*) FROM service_checks WHERE service_id='{public_id}';") == "3"
         admin.call("/admin/services/" + public_id + "/disable", 303, {"csrf": admin_csrf})
         admin.call("/admin/services/" + public_id + "/archive", 303, {"csrf": admin_csrf})

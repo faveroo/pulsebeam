@@ -6,6 +6,10 @@ pub type Icon {
   Server
   ArrowRight
   ArrowLeft
+  ArrowUp
+  ArrowDown
+  Pause
+  CircleMinus
   Plus
   Gauge
   Clock
@@ -30,6 +34,10 @@ pub fn svg(icon: Icon) -> String {
       "<rect x='3' y='4' width='18' height='6' rx='2'/><rect x='3' y='14' width='18' height='6' rx='2'/><path d='M7 7h.01M7 17h.01M11 7h6m-6 10h6'/>"
     ArrowRight -> "<path d='M4 12h15m-6-6 6 6-6 6'/>"
     ArrowLeft -> "<path d='M20 12H5m6 6-6-6 6-6'/>"
+    ArrowUp -> "<path d='M12 20V4m-6 6 6-6 6 6'/>"
+    ArrowDown -> "<path d='M12 4v16m-6-6 6 6 6-6'/>"
+    Pause -> "<path d='M9 5v14m6-14v14' stroke-width='2.75'/>"
+    CircleMinus -> "<circle cx='12' cy='12' r='9'/><path d='M8 12h8'/>"
     Plus -> "<path d='M12 5v14M5 12h14'/>"
     Gauge -> "<path d='M4 19a9 9 0 1 1 16 0H4zm8-2 4-5m-10 3h1m10 0h1'/>"
     Clock -> "<circle cx='12' cy='12' r='9'/><path d='M12 7v5l3 2'/>"
