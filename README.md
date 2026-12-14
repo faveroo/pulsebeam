@@ -301,4 +301,4 @@ See the [Product Backlog](docs/backlog.md) for the detailed scope and acceptance
 
 ## License
 
-A license has not been selected yet.
+PulseBeam is released under the [MIT License](LICENSE).
