@@ -1,10 +1,35 @@
 # PulseBeam
 
-PulseBeam is an open-source project in progress, built with **Gleam** and the **BEAM ecosystem**, to monitor the availability and performance of digital services, APIs, and HTTP endpoints.
+PulseBeam is a self-hosted HTTP monitoring platform built with **Gleam** and the
+**BEAM**. It tracks uptime and latency in PostgreSQL, detects incidents, and
+shows monthly Health Scores. Teams can browse a public catalog or keep their
+own endpoints private.
 
-The project follows an incremental software engineering approach, with documented requirements, architecture, implementation, tests, and technical decisions.
+**Current version: v1.0.** Follow the [Docker Compose self-hosting guide](docs/self-hosting.md)
+to start the monitor, web application, and database.
 
-> **Project status:** v1.0 collaborative monitoring platform. Start a [self-hosted instance](docs/self-hosting.md) or run the monitor and web processes separately.
+## Screenshots
+
+Actual PulseBeam v1.0 screens captured in an isolated local instance with
+fictional services and seeded monitoring history. These are demonstration
+screens, not a live status page.
+
+### Community catalog
+
+![Public PulseBeam catalog listing four services with up, down, and paused states](docs/screenshots/community-catalog.png)
+
+### Service history and Health Score
+
+<details>
+<summary>Expand the full service detail</summary>
+
+![Checkout API detail page with uptime, average latency, recent checks, and a six-month Health Score chart](docs/screenshots/service-health.png)
+
+</details>
+
+### My PulseBeam
+
+![Signed-in PulseBeam dashboard with private services, favorites, and downtime and recovery alerts](docs/screenshots/my-pulsebeam.png)
 
 ## Product vision
 
