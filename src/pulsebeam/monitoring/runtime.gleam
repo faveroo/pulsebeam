@@ -1,4 +1,5 @@
 import gleam/erlang/process
+import gleam/list
 import gleam/result
 import pog
 import pulsebeam/infrastructure/clock/system
@@ -115,8 +116,10 @@ pub fn start_live(
 }
 
 pub fn stop(running: Runtime) -> Nil {
-  let _ = stop_and_wait(running)
-  Nil
+  case stop_and_wait(running), process_ids(running) {
+    Error(_), Ok(pids) -> list.each(pids, process.kill)
+    _, _ -> Nil
+  }
 }
 
 pub fn stop_and_wait(running: Runtime) -> Result(Nil, ShutdownError) {
@@ -157,8 +160,7 @@ pub fn stop_and_wait(running: Runtime) -> Result(Nil, ShutdownError) {
   }
 }
 
-// Process IDs are used by the application to monitor abnormal or unexpected
-// termination. Monitoring alone does not restart a failed component.
+// These local processes form one restart unit.
 pub fn process_ids(running: Runtime) -> Result(List(process.Pid), Nil) {
   use scheduler_pid <- result.try(process.subject_owner(
     running.scheduler_commands,

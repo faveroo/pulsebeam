@@ -1,3 +1,4 @@
+import gleam/dict
 import gleam/list
 import pulsebeam/service
 
@@ -19,4 +20,21 @@ pub fn plan(
     && list.contains(active_service_ids, service.id(monitored_service))
   })
   |> list.map(fn(monitored_service) { Stop(service.id(monitored_service)) })
+}
+
+/// The desired runtime set is the enabled subset of a successful snapshot.
+/// Configuration changes that affect checks replace the running pipeline.
+pub fn desired(
+  persisted: List(service.Service),
+) -> dict.Dict(service.ServiceId, service.Service) {
+  persisted
+  |> list.filter(service.is_enabled)
+  |> list.map(fn(config) { #(service.id(config), config) })
+  |> dict.from_list
+}
+
+pub fn same_check_config(a: service.Service, b: service.Service) -> Bool {
+  service.url(a) == service.url(b)
+  && service.expected_status(a) == service.expected_status(b)
+  && service.interval_seconds(a) == service.interval_seconds(b)
 }

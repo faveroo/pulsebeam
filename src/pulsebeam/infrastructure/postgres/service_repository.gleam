@@ -230,9 +230,44 @@ pub fn update(
   }
 }
 
+pub type MonitoringSnapshot {
+  MonitoringSnapshot(services: List(service.Service), invalid_rows: Int)
+}
+
 pub fn list(
   connection: pog.Connection,
 ) -> Result(List(service.Service), PersistenceError) {
+  use rows <- result.try(list_rows(connection))
+  gleam_list.try_map(rows, row_to_service)
+}
+
+/// The monitor can keep valid services running even if a legacy row is bad.
+/// A database/decoder failure is not an empty snapshot.
+pub fn monitoring_snapshot(
+  connection: pog.Connection,
+) -> Result(MonitoringSnapshot, PersistenceError) {
+  use rows <- result.try(list_rows(connection))
+  let snapshot =
+    gleam_list.fold(rows, MonitoringSnapshot([], 0), fn(snapshot, row) {
+      case row_to_service(row) {
+        Ok(config) ->
+          MonitoringSnapshot(
+            [config, ..snapshot.services],
+            snapshot.invalid_rows,
+          )
+        Error(_) ->
+          MonitoringSnapshot(snapshot.services, snapshot.invalid_rows + 1)
+      }
+    })
+  Ok(MonitoringSnapshot(
+    gleam_list.reverse(snapshot.services),
+    snapshot.invalid_rows,
+  ))
+}
+
+fn list_rows(
+  connection: pog.Connection,
+) -> Result(List(ServiceRow), PersistenceError) {
   let query =
     pog.query(
       "
@@ -251,7 +286,7 @@ pub fn list(
     |> pog.returning(service_row_decoder())
 
   case pog.execute(query, connection) {
-    Ok(pog.Returned(rows: rows, ..)) -> gleam_list.try_map(rows, row_to_service)
+    Ok(pog.Returned(rows: rows, ..)) -> Ok(rows)
 
     Error(pog.ConnectionUnavailable) -> Error(ConnectionFailed)
 
