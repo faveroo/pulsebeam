@@ -17,16 +17,16 @@ pub type UptimePeriod {
 }
 
 pub fn calculate_uptime(checks: List(ServiceCheck)) -> Uptime {
-  let total = list.length(checks)
+  from_counts(
+    list.count(checks, fn(c) { service_check.status(c) == Up }),
+    list.length(checks),
+  )
+}
 
+pub fn from_counts(up: Int, total: Int) -> Uptime {
   case total {
     0 -> NotAvailable
-
-    _ -> {
-      let up = list.count(checks, fn(c) { service_check.status(c) == Up })
-      let uptime = int.to_float(up) /. int.to_float(total) *. 100.0
-      Available(uptime)
-    }
+    _ -> Available(int.to_float(up) /. int.to_float(total) *. 100.0)
   }
 }
 
@@ -73,7 +73,7 @@ pub fn calculate_for_period(
   }
 }
 
-fn period_start(
+pub fn period_start(
   now: timestamp.Timestamp,
   period: UptimePeriod,
 ) -> timestamp.Timestamp {
