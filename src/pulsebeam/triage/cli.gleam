@@ -6,43 +6,33 @@ import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/time/duration
 import gleam/time/timestamp.{type Timestamp}
+import pulsebeam/cli_args
 import pulsebeam/infrastructure/postgres/connection
 import pulsebeam/service
 import pulsebeam/service_check
 import pulsebeam/triage/history_rule.{type Action, type Evidence, type Reading}
 import pulsebeam/triage/postgres_history
 
-@external(erlang, "pulsebeam_triage_ffi", "arguments")
-fn arguments() -> List(String)
-
-@external(erlang, "erlang", "halt")
-fn halt(status: Int) -> Nil
-
 const usage =
   "Uso: gleam run -m pulsebeam/triage/cli -- <serviço-uuid> <agora|data-RFC3339> [outros-uuid ...]"
 
 pub fn main() -> Nil {
-  case arguments() {
+  case cli_args.get() {
     ["--help"] -> io.println(usage)
     [focus, at, ..peers] -> {
       case
         service.service_id_from_string(focus),
-        parse_time(at),
+        cli_args.reference_time(at),
         list.try_map(peers, service.service_id_from_string)
       {
         Ok(id), Ok(as_of), Ok(peers) -> run(id, as_of, peers)
         _, _, _ ->
-          fail("Informe UUIDs válidos e use agora ou uma data RFC3339.")
+          cli_args.fail(
+            "Informe UUIDs válidos e use agora ou uma data RFC3339.",
+          )
       }
     }
-    _ -> fail(usage)
-  }
-}
-
-fn parse_time(at: String) -> Result(Timestamp, Nil) {
-  case at {
-    "agora" -> Ok(timestamp.system_time())
-    _ -> timestamp.parse_rfc3339(at)
+    _ -> cli_args.fail(usage)
   }
 }
 
@@ -50,16 +40,17 @@ fn run(id, as_of, peers) -> Nil {
   case
     list.length(list.unique(list.filter(peers, fn(peer) { peer != id }))) > 5
   {
-    True -> fail("Compare no máximo cinco outros serviços.")
+    True -> cli_args.fail("Compare no máximo cinco outros serviços.")
     False ->
       case envoy.get("PULSEBEAM_TRIAGE_DATABASE_URL") {
         Error(_) ->
-          fail(
+          cli_args.fail(
             "Configure PULSEBEAM_TRIAGE_DATABASE_URL com uma conta somente de leitura.",
           )
         Ok(url) ->
           case connection.start(process.new_name("pulsebeam_triage"), url) {
-            Error(_) -> fail("Não foi possível iniciar a conexão de triagem.")
+            Error(_) ->
+              cli_args.fail("Não foi possível iniciar a conexão de triagem.")
             Ok(database) ->
               case
                 history_rule.investigate(
@@ -69,7 +60,8 @@ fn run(id, as_of, peers) -> Nil {
                   postgres_history.new(database),
                 )
               {
-                Error(_) -> fail("Compare no máximo cinco outros serviços.")
+                Error(_) ->
+                  cli_args.fail("Compare no máximo cinco outros serviços.")
                 Ok(report) -> {
                   io.println(
                     "Triagem | "
@@ -94,11 +86,6 @@ fn run(id, as_of, peers) -> Nil {
           }
       }
   }
-}
-
-fn fail(message: String) -> Nil {
-  io.println_error(message)
-  halt(1)
 }
 
 fn show_service(label: String, evidence: Evidence) -> Nil {

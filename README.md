@@ -4,7 +4,7 @@ PulseBeam is an open-source project in progress, built with **Gleam** and the **
 
 The project follows an incremental software engineering approach, with documented requirements, architecture, implementation, tests, and technical decisions.
 
-> **Project status:** Stage 4 / v0.2, **Persistent Monitoring**. Run one self-hosted monitor with PostgreSQL history, live configuration changes, and recovery of failed service pipelines. The web platform is a later milestone.
+> **Project status:** v0.3, **Metrics**. Run one self-hosted monitor with PostgreSQL history, live configuration, automatic pipeline recovery, and read-only availability and latency reports. The web platform is a later milestone.
 
 ## Product vision
 
@@ -60,7 +60,7 @@ On `gleam run`, enabled services are reloaded from PostgreSQL and old history st
 
 ## What's next
 
-v0.3 adds metrics and average latency. This release runs **one monitor instance per database**; it has no leader election, durable queue for interrupted checks or application-wide graceful shutdown. Only trusted operators should register URLs: checks originate from the monitor's network, including access to reachable internal endpoints.
+v0.4 adds the Health Score and its history. This release runs **one monitor instance per database**; it has no leader election, durable queue for interrupted checks or application-wide graceful shutdown. Only trusted operators should register URLs: checks originate from the monitor's network, including access to reachable internal endpoints.
 
 A public web UI, private user accounts, dashboards, alerts, and community interactions belong to later milestones.
 
@@ -240,7 +240,7 @@ For design details, see [Architecture](docs/architecture.md), [Persistence Archi
 | --- | --- | --- |
 | v0.1 | Monitoring core: checks, in-memory history, uptime | Completed |
 | v0.2 | Persistent monitoring, scheduling, BEAM concurrency | Completed |
-| v0.3 | Metrics and average latency | Planned |
+| v0.3 | Metrics and average latency | Completed |
 | v0.4 | Health Score | Planned |
 | v0.5 | Web platform and API | Planned |
 | v0.6 | My PulseBeam | Planned |
@@ -253,6 +253,7 @@ See the [Product Backlog](docs/backlog.md) for the detailed scope and acceptance
 
 ## Documentation
 
+- [Metrics CLI](docs/metrics.md): availability and average latency for 24h, 7d, and 30d.
 - [Incident triage](docs/triage.md): read-only history rule and an offline demo.
 - [Product Vision](docs/vision.md)
 - [Requirements](docs/requirements.md)

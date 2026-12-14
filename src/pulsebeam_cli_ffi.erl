@@ -1,4 +1,4 @@
--module(pulsebeam_triage_ffi).
+-module(pulsebeam_cli_ffi).
 -export([arguments/0]).
 
 arguments() ->
