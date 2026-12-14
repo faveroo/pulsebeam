@@ -1,0 +1,59 @@
+{
+  "P01": {
+    "action": "inspect_target",
+    "coincident_peers": [],
+    "rationale": "Focus newly down; both peers observed healthy."
+  },
+  "P02": {
+    "action": "inspect_shared",
+    "coincident_peers": [
+      "catalog",
+      "search"
+    ],
+    "rationale": "All onset intervals overlap and are narrow."
+  },
+  "P03": {
+    "action": "split_incidents",
+    "coincident_peers": [
+      "search"
+    ],
+    "rationale": "Catalog was already down before the focus stopped passing."
+  },
+  "P04": {
+    "action": "get_evidence",
+    "coincident_peers": [],
+    "rationale": "The target has no sample."
+  },
+  "P05": {
+    "action": "get_evidence",
+    "coincident_peers": [],
+    "rationale": "Peers are missing or unavailable; no basis for isolation."
+  },
+  "P06": {
+    "action": "check_recovery",
+    "coincident_peers": [],
+    "rationale": "Focus went down then resumed within the history window."
+  },
+  "P07": {
+    "action": "get_evidence",
+    "coincident_peers": [],
+    "rationale": "Search has a wide uncertainty interval that overlaps the focus; no clear cluster."
+  },
+  "P08": {
+    "action": "split_incidents",
+    "coincident_peers": [],
+    "rationale": "A peer is already down well before the focus, with no coincident onset."
+  },
+  "P09": {
+    "action": "inspect_shared",
+    "coincident_peers": [
+      "search"
+    ],
+    "rationale": "Only the focus and search have aligned recent transitions."
+  },
+  "P10": {
+    "action": "no_failure",
+    "coincident_peers": [],
+    "rationale": "Normal focus history and fresh healthy reading."
+  }
+}
