@@ -398,7 +398,9 @@ fn detail_html(report: Detail, period: String) {
           <> "</td></tr>"
         })
         |> string.join("")
-      "<section><table><caption>Monthly Health Score</caption><thead><tr><th scope=col>Month</th><th scope=col>Score</th></tr></thead><tbody>"
+      "<section>"
+      <> health_chart(points)
+      <> "<table><caption>Monthly Health Score</caption><thead><tr><th scope=col>Month</th><th scope=col>Score</th></tr></thead><tbody>"
       <> rows
       <> "</tbody></table></section>"
     }
@@ -436,4 +438,48 @@ fn detail_html(report: Detail, period: String) {
       Error(_) -> ""
     },
   )
+}
+
+fn health_chart(points: List(public_services.HealthPoint)) -> String {
+  let bars =
+    list.index_map(points, fn(point, index) {
+      let x = 12 + index * 64
+      let label = render.escape(point.month)
+      let x_label = int.to_string(x + 20)
+      let bar = case point.score {
+        Some(score) -> {
+          let height = score |> float.round |> int.clamp(0, 100)
+          "<rect x='"
+          <> int.to_string(x)
+          <> "' y='"
+          <> int.to_string(108 - height)
+          <> "' width='40' height='"
+          <> int.to_string(height)
+          <> "' fill='#095b74'><title>"
+          <> label
+          <> ": "
+          <> float.to_string(score)
+          <> "</title></rect>"
+        }
+        None ->
+          "<text x='"
+          <> x_label
+          <> "' y='98' text-anchor='middle' font-size='12'>N/A</text>"
+      }
+      bar
+      <> "<text x='"
+      <> x_label
+      <> "' y='129' text-anchor='middle' font-size='10'>"
+      <> label
+      <> "</text>"
+    })
+    |> string.concat
+  let width = int.to_string(12 + list.length(points) * 64)
+  "<figure><svg role='img' aria-label='Monthly Health Score, 0 to 100' width='100%' viewBox='0 0 "
+  <> width
+  <> " 140'><path d='M0 108H"
+  <> width
+  <> "' stroke='#435b67'/>"
+  <> bars
+  <> "</svg><figcaption>Monthly Health Score (0–100). N/A means insufficient evidence.</figcaption></figure>"
 }
