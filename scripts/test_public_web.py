@@ -55,6 +55,9 @@ def test(host):
     html_catalog = request(host, "/", 200)
     assert "&lt;Probe &amp; Co&gt;" in html_catalog and "<Probe & Co>" not in html_catalog
     assert "private-hidden-web-fixture" not in html_catalog
+    assert "class='service-card'" in html_catalog
+    assert "class='pb-icon' aria-hidden='true'" in html_catalog
+    assert "prefers-reduced-motion:reduce" in html_catalog
 
     catalog = json.loads(request(host, "/api/v1/services", 200))
     assert public_id in {entry["id"] for entry in catalog["services"]}
@@ -72,6 +75,7 @@ def test(host):
 
     detail = request(host, html + public_id + "?period=7d", 200)
     assert "<th scope=col>Latency (ms)</th>" in detail
+    assert "href='?period=7d' aria-current='page'" in detail
     assert "Monthly Health Score, 0 to 100" in detail
     assert "no-public-url-data" not in detail
     for route in (api, html):

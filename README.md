@@ -13,6 +13,7 @@ to start the monitor, web application, and database.
 Actual PulseBeam v1.0 screens captured in an isolated local instance with
 fictional services and seeded monitoring history. These are demonstration
 screens, not a live status page.
+The interface uses inline SVG icons and CSS transitions, with reduced-motion support.
 
 ### Community catalog
 
@@ -30,6 +31,13 @@ screens, not a live status page.
 ### My PulseBeam
 
 ![Signed-in PulseBeam dashboard with private services, favorites, and downtime and recovery alerts](docs/screenshots/my-pulsebeam.png)
+
+<details>
+<summary>See the mobile layout</summary>
+
+<img src="docs/screenshots/community-mobile.png" width="390" alt="Mobile Community catalog with stacked service cards and labeled status badges">
+
+</details>
 
 ## Product vision
 

@@ -19,6 +19,7 @@ import pulsebeam/web/account_routes.{
   error_response, field, form_start, protected_form, redirect, settings,
   settings_inputs,
 }
+import pulsebeam/web/icons
 import pulsebeam/web/render
 
 pub fn handle(
@@ -64,7 +65,7 @@ fn public_thread(
     Ok(thread), Ok(episodes) -> {
       let comments =
         list.map(thread.comments, fn(comment) {
-          "<article><strong>"
+          "<article class='comment'><strong>"
           <> render.escape(comment.author)
           <> "</strong> · "
           <> render.escape(timestamp.to_http_date(comment.created_at))
@@ -89,7 +90,7 @@ fn public_thread(
       let actions = case authorization(req, db) {
         Ok(session) ->
           form_start(base <> "/comment", session)
-          <> "<label>Comentário <textarea required name='body' maxlength='1000'></textarea></label><button>Publicar</button></form>"
+          <> "<label class='field'>Comentário <textarea required name='body' maxlength='1000'></textarea></label><button>Publicar</button></form>"
           <> button_form(base <> "/report", session, "Relatar falha")
           <> button_form(base <> "/favorite", session, "Seguir")
           <> button_form(base <> "/unfavorite", session, "Deixar de seguir")
@@ -99,18 +100,42 @@ fn public_thread(
       render.html(
         200,
         "Comunidade",
-        "<p><a href='/services/"
+        "<a class='backlink' href='/services/"
           <> raw
-          <> "'>Ver monitoramento</a></p>"
-          <> "<h2>Incidentes detectados</h2><ul>"
-          <> history
-          <> "</ul>"
-          <> "<h2>Relatos da comunidade</h2><p>"
+          <> "'>"
+          <> icons.svg(icons.ArrowLeft)
+          <> "Ver monitoramento</a><header class='page-intro'><div><p class='eyebrow'>"
+          <> icons.svg(icons.Message)
+          <> "Serviço público</p><h1>Comunidade</h1></div></header>"
+          <> "<div class='dashboard-grid'><section class='card'>"
+          <> render.section_title(
+          icons.Pulse,
+          "Incidentes detectados",
+          "Transições registradas pelo monitor.",
+        )
+          <> case history {
+          "" -> "<p class='empty'>Nenhum incidente registrado.</p>"
+          _ -> "<ul>" <> history <> "</ul>"
+        }
+          <> "</section><section class='card'>"
+          <> render.section_title(
+          icons.Alert,
+          "Relatos da comunidade",
+          "Separados do estado técnico.",
+        )
+          <> "<p><strong>"
           <> int.to_string(thread.reports_last_day)
-          <> " nas últimas 24h. Relatos não alteram o estado técnico.</p>"
-          <> "<h2>Comentários</h2>"
+          <> "</strong> nas últimas 24h. Relatos não alteram o estado técnico.</p></section></div>"
+          <> "<section class='card'>"
+          <> render.section_title(
+          icons.Message,
+          "Comentários",
+          "Discussão sobre o serviço.",
+        )
           <> comments
-          <> actions,
+          <> "<div class='community-actions'>"
+          <> actions
+          <> "</div></section>",
       )
     }
     Error(social.NotFound), _ -> error_response(404, "Serviço não encontrado.")
