@@ -6,6 +6,7 @@ import pulsebeam/infrastructure/postgres/service_check_repository
 import pulsebeam/infrastructure/postgres/service_repository
 import pulsebeam/service
 import pulsebeam/service_check
+import pulsebeam/triage/postgres_reader
 import support/postgres as test_postgres
 
 // -----------------------------------------------------------------------------
@@ -348,5 +349,30 @@ pub fn failure_reasons_round_trip_test() {
     assert third == invalid_request
     assert fourth == invalid_response
     Nil
+  })
+}
+
+pub fn latest_between_returns_only_the_latest_in_window_test() {
+  with_rollback(fn(database) {
+    let focus = insert_service(database, "Triage focus")
+    let other = insert_service(database, "Outside scope")
+    let old = http_check(focus, 990, 200, 12)
+    let recent = http_check(focus, 1000, 503, 30)
+    let future = http_check(focus, 1001, 200, 15)
+    let unrelated = http_check(other, 1000, 200, 8)
+    let assert Ok(Nil) = service_check_repository.store(database, old)
+    let assert Ok(Nil) = service_check_repository.store(database, recent)
+    let assert Ok(Nil) = service_check_repository.store(database, future)
+    let assert Ok(Nil) = service_check_repository.store(database, unrelated)
+    let read = postgres_reader.new(database)
+    let from = timestamp.from_unix_seconds(990)
+    let to = timestamp.from_unix_seconds(1000)
+    assert read(service.id(focus), from, to) == Ok(Some(recent))
+    assert read(
+        service.id(focus),
+        timestamp.from_unix_seconds(1002),
+        timestamp.from_unix_seconds(1003),
+      )
+      == Ok(None)
   })
 }
