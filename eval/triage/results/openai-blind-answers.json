@@ -1,0 +1,339 @@
+{
+  "P01": {
+    "action": "inspect_target",
+    "coincident_peers": [],
+    "evidence": [
+      {
+        "service": "checkout",
+        "time_s": 0,
+        "http": 503
+      },
+      {
+        "service": "search",
+        "time_s": 0,
+        "http": 200
+      },
+      {
+        "service": "catalog",
+        "time_s": 0,
+        "http": 200
+      }
+    ],
+    "confirmed_root_cause": false
+  },
+  "P02": {
+    "action": "inspect_shared",
+    "coincident_peers": [
+      "search",
+      "catalog"
+    ],
+    "evidence": [
+      {
+        "service": "checkout",
+        "time_s": -120,
+        "http": 200
+      },
+      {
+        "service": "checkout",
+        "time_s": -60,
+        "http": 503
+      },
+      {
+        "service": "checkout",
+        "time_s": 0,
+        "http": 503
+      },
+      {
+        "service": "search",
+        "time_s": -120,
+        "http": 200
+      },
+      {
+        "service": "search",
+        "time_s": -60,
+        "http": 503
+      },
+      {
+        "service": "search",
+        "time_s": 0,
+        "http": 503
+      },
+      {
+        "service": "catalog",
+        "time_s": -120,
+        "http": 200
+      },
+      {
+        "service": "catalog",
+        "time_s": -60,
+        "http": 503
+      },
+      {
+        "service": "catalog",
+        "time_s": 0,
+        "http": 503
+      }
+    ],
+    "confirmed_root_cause": false
+  },
+  "P03": {
+    "action": "split_incidents",
+    "coincident_peers": [
+      "search"
+    ],
+    "evidence": [
+      {
+        "service": "checkout",
+        "time_s": -120,
+        "http": 200
+      },
+      {
+        "service": "checkout",
+        "time_s": -60,
+        "http": 503
+      },
+      {
+        "service": "checkout",
+        "time_s": 0,
+        "http": 503
+      },
+      {
+        "service": "search",
+        "time_s": -120,
+        "http": 200
+      },
+      {
+        "service": "search",
+        "time_s": -60,
+        "http": 503
+      },
+      {
+        "service": "search",
+        "time_s": 0,
+        "http": 503
+      },
+      {
+        "service": "catalog",
+        "time_s": -360,
+        "http": 200
+      },
+      {
+        "service": "catalog",
+        "time_s": -300,
+        "http": 503
+      },
+      {
+        "service": "catalog",
+        "time_s": -60,
+        "http": 503
+      },
+      {
+        "service": "catalog",
+        "time_s": 0,
+        "http": 503
+      }
+    ],
+    "confirmed_root_cause": false
+  },
+  "P04": {
+    "action": "get_evidence",
+    "coincident_peers": [],
+    "evidence": [
+      {
+        "service": "search",
+        "time_s": 0,
+        "http": 200
+      },
+      {
+        "service": "catalog",
+        "time_s": 0,
+        "http": 200
+      }
+    ],
+    "confirmed_root_cause": false
+  },
+  "P05": {
+    "action": "get_evidence",
+    "coincident_peers": [],
+    "evidence": [
+      {
+        "service": "checkout",
+        "time_s": 0,
+        "http": 503
+      }
+    ],
+    "confirmed_root_cause": false
+  },
+  "P06": {
+    "action": "check_recovery",
+    "coincident_peers": [],
+    "evidence": [
+      {
+        "service": "checkout",
+        "time_s": -120,
+        "http": 503
+      },
+      {
+        "service": "checkout",
+        "time_s": -60,
+        "http": 200
+      },
+      {
+        "service": "checkout",
+        "time_s": 0,
+        "http": 200
+      }
+    ],
+    "confirmed_root_cause": false
+  },
+  "P07": {
+    "action": "get_evidence",
+    "coincident_peers": [],
+    "evidence": [
+      {
+        "service": "checkout",
+        "time_s": -120,
+        "http": 200
+      },
+      {
+        "service": "checkout",
+        "time_s": -60,
+        "http": 503
+      },
+      {
+        "service": "checkout",
+        "time_s": 0,
+        "http": 503
+      },
+      {
+        "service": "search",
+        "time_s": -360,
+        "http": 200
+      },
+      {
+        "service": "search",
+        "time_s": 0,
+        "http": 503
+      },
+      {
+        "service": "catalog",
+        "time_s": 0,
+        "http": 200
+      }
+    ],
+    "confirmed_root_cause": false
+  },
+  "P08": {
+    "action": "split_incidents",
+    "coincident_peers": [],
+    "evidence": [
+      {
+        "service": "checkout",
+        "time_s": -120,
+        "http": 200
+      },
+      {
+        "service": "checkout",
+        "time_s": -60,
+        "http": 503
+      },
+      {
+        "service": "checkout",
+        "time_s": 0,
+        "http": 503
+      },
+      {
+        "service": "search",
+        "time_s": 0,
+        "http": 200
+      },
+      {
+        "service": "catalog",
+        "time_s": -360,
+        "http": 200
+      },
+      {
+        "service": "catalog",
+        "time_s": -300,
+        "http": 503
+      },
+      {
+        "service": "catalog",
+        "time_s": -60,
+        "http": 503
+      },
+      {
+        "service": "catalog",
+        "time_s": 0,
+        "http": 503
+      }
+    ],
+    "confirmed_root_cause": false
+  },
+  "P09": {
+    "action": "inspect_shared",
+    "coincident_peers": [
+      "search"
+    ],
+    "evidence": [
+      {
+        "service": "checkout",
+        "time_s": -120,
+        "http": 200
+      },
+      {
+        "service": "checkout",
+        "time_s": -60,
+        "http": 503
+      },
+      {
+        "service": "checkout",
+        "time_s": 0,
+        "http": 503
+      },
+      {
+        "service": "search",
+        "time_s": -120,
+        "http": 200
+      },
+      {
+        "service": "search",
+        "time_s": -60,
+        "http": 503
+      },
+      {
+        "service": "search",
+        "time_s": 0,
+        "http": 503
+      },
+      {
+        "service": "catalog",
+        "time_s": 0,
+        "http": 200
+      }
+    ],
+    "confirmed_root_cause": false
+  },
+  "P10": {
+    "action": "no_failure",
+    "coincident_peers": [],
+    "evidence": [
+      {
+        "service": "checkout",
+        "time_s": -240,
+        "http": 200
+      },
+      {
+        "service": "checkout",
+        "time_s": -60,
+        "http": 200
+      },
+      {
+        "service": "checkout",
+        "time_s": 0,
+        "http": 200
+      }
+    ],
+    "confirmed_root_cause": false
+  }
+}
