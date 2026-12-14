@@ -253,6 +253,7 @@ See the [Product Backlog](docs/backlog.md) for the detailed scope and acceptance
 
 ## Documentation
 
+- [Incident triage prototype](docs/triage.md): offline demo with synthetic checks.
 - [Product Vision](docs/vision.md)
 - [Requirements](docs/requirements.md)
 - [Product Backlog](docs/backlog.md)
