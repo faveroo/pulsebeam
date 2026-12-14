@@ -233,8 +233,8 @@ Delivered scope:
 - [x] US12 Calculate [monthly Health Score](./health-score.md).
 - [x] US13 Reproduce historical monthly points from monitoring data.
 
-## v0.5 — Web Platform
-Expose existing monitoring capabilities through a web/API layer and historical charts.
+## v0.5 — Web Platform — COMPLETED
+- [x] Read-only [web and JSON access](./web.md) for public services, metrics and accessible history.
 
 ## v0.6 — My PulseBeam
 Authentication, private endpoints, and private management area.

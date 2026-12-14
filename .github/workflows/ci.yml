@@ -56,3 +56,13 @@ jobs:
           SQL
           python3 eval/triage/check_gleam_cli.py
       - run: python3 -m unittest discover -s eval/triage
+      - name: Smoke test the public web and JSON routes
+        env:
+          PULSEBEAM_WEB_DATABASE_URL: postgres://public_web:public_web@127.0.0.1:5432/pulsebeam_test?sslmode=disable
+        run: |
+          psql "$PULSEBEAM_DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE ROLE public_web LOGIN PASSWORD 'public_web';
+          GRANT SELECT (id, name, enabled, visibility) ON services TO public_web;
+          GRANT SELECT (id, service_id, checked_at, status, http_status, latency_ms) ON service_checks TO public_web;
+          SQL
+          python3 scripts/test_public_web.py
