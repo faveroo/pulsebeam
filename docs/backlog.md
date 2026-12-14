@@ -229,9 +229,9 @@ Delivered scope:
 - [x] US11 Calculate average latency for 24h, 7d, and 30d.
 - [x] Expose sample counts and uptime alongside average latency in the read-only [metrics CLI](./metrics.md).
 
-## v0.4 — Health Score
-- US12 Calculate Health Score
-- US13 Health Score history
+## v0.4 — Health Score — COMPLETED
+- [x] US12 Calculate [monthly Health Score](./health-score.md).
+- [x] US13 Reproduce historical monthly points from monitoring data.
 
 ## v0.5 — Web Platform
 Expose existing monitoring capabilities through a web/API layer and historical charts.
