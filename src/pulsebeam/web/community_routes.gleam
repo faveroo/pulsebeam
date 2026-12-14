@@ -1,0 +1,373 @@
+import gleam/http.{Get, Post}
+import gleam/http/request
+import gleam/int
+import gleam/list
+import gleam/option.{type Option, None, Some}
+import gleam/string
+import gleam/time/timestamp
+import gleam/uri
+import pog
+import pulsebeam/infrastructure/postgres/accounts
+import pulsebeam/infrastructure/postgres/catalog_admin
+import pulsebeam/infrastructure/postgres/community_content_repository as social
+import pulsebeam/infrastructure/postgres/incidents_repository as incidents
+import pulsebeam/infrastructure/postgres/public_services
+import pulsebeam/private_endpoint
+import pulsebeam/service
+import pulsebeam/web/account_routes.{
+  type Config, type WebRequest, type WebResponse, authorization, button_form,
+  error_response, field, form_start, protected_form, redirect, settings,
+  settings_inputs,
+}
+import pulsebeam/web/render
+
+pub fn handle(
+  req: WebRequest,
+  db: pog.Connection,
+  config: Config,
+) -> Option(WebResponse) {
+  case req.method, request.path_segments(req) {
+    Get, ["community", raw] ->
+      Some(with_id(raw, fn(id) { public_thread(req, db, id) }))
+    Post, ["community", raw, action] ->
+      Some(with_id(raw, fn(id) { write_thread(req, db, config, id, action) }))
+    method, ["admin", ..tail] ->
+      Some(case authorization(req, db) {
+        Error(res) -> res
+        Ok(session) ->
+          case accounts.session_user(session).role {
+            accounts.Member ->
+              error_response(403, "Acesso de administração necessário.")
+            accounts.Admin ->
+              admin_action(req, db, config, session, method, tail)
+          }
+      })
+    _, _ -> None
+  }
+}
+
+fn with_id(raw, on_success) -> WebResponse {
+  case service.service_id_from_string(raw) {
+    Ok(id) -> on_success(id)
+    Error(_) -> error_response(404, "Serviço não encontrado.")
+  }
+}
+
+fn public_thread(
+  req: WebRequest,
+  db: pog.Connection,
+  id: service.ServiceId,
+) -> WebResponse {
+  let raw = service.service_id_to_string(id)
+  let base = "/community/" <> raw
+  case social.public_thread(db, id), incidents.public_incidents(db, id) {
+    Ok(thread), Ok(episodes) -> {
+      let comments =
+        list.map(thread.comments, fn(comment) {
+          "<article><strong>"
+          <> render.escape(comment.author)
+          <> "</strong> · "
+          <> render.escape(timestamp.to_http_date(comment.created_at))
+          <> "<p>"
+          <> render.escape(comment.body)
+          <> "</p></article>"
+        })
+        |> string.concat
+      let history =
+        list.map(episodes, fn(incident) {
+          "<li>"
+          <> render.escape(timestamp.to_http_date(incident.started_at))
+          <> " — "
+          <> case incident.recovered_at {
+            Some(at) ->
+              "recuperado " <> render.escape(timestamp.to_http_date(at))
+            None -> "sem recuperação registrada"
+          }
+          <> "</li>"
+        })
+        |> string.concat
+      let actions = case authorization(req, db) {
+        Ok(session) ->
+          form_start(base <> "/comment", session)
+          <> "<label>Comentário <textarea required name='body' maxlength='1000'></textarea></label><button>Publicar</button></form>"
+          <> button_form(base <> "/report", session, "Relatar falha")
+          <> button_form(base <> "/favorite", session, "Seguir")
+          <> button_form(base <> "/unfavorite", session, "Deixar de seguir")
+        Error(_) ->
+          "<p><a href='/login'>Entre para comentar, relatar ou seguir.</a></p>"
+      }
+      render.html(
+        200,
+        "Comunidade",
+        "<p><a href='/services/"
+          <> raw
+          <> "'>Ver monitoramento</a></p>"
+          <> "<h2>Incidentes detectados</h2><ul>"
+          <> history
+          <> "</ul>"
+          <> "<h2>Relatos da comunidade</h2><p>"
+          <> int.to_string(thread.reports_last_day)
+          <> " nas últimas 24h. Relatos não alteram o estado técnico.</p>"
+          <> "<h2>Comentários</h2>"
+          <> comments
+          <> actions,
+      )
+    }
+    Error(social.NotFound), _ -> error_response(404, "Serviço não encontrado.")
+    _, _ -> error_response(503, "Não foi possível carregar a comunidade.")
+  }
+}
+
+fn write_thread(
+  req: WebRequest,
+  db: pog.Connection,
+  config: Config,
+  id: service.ServiceId,
+  action: String,
+) -> WebResponse {
+  case authorization(req, db) {
+    Error(res) -> res
+    Ok(session) ->
+      case protected_form(req, config, session) {
+        Error(res) -> res
+        Ok(form) -> {
+          let actor = accounts.session_user(session).id
+          let back = "/community/" <> service.service_id_to_string(id)
+          case action {
+            "comment" ->
+              case social.add_comment(db, id, actor, field(form, "body")) {
+                Ok(_) -> redirect(back)
+                Error(error) -> social_error(error)
+              }
+            "report" ->
+              case social.report_failure(db, id, actor) {
+                Ok(_) -> redirect(back)
+                Error(error) -> social_error(error)
+              }
+            "favorite" ->
+              case incidents.favorite(db, actor, id) {
+                Ok(_) -> redirect(back)
+                Error(_) -> error_response(404, "Serviço não encontrado.")
+              }
+            "unfavorite" ->
+              case incidents.unfavorite(db, actor, id) {
+                Ok(_) -> redirect(back)
+                Error(_) -> error_response(404, "Serviço não encontrado.")
+              }
+            _ -> error_response(404, "Página não encontrada.")
+          }
+        }
+      }
+  }
+}
+
+fn social_error(error: social.SocialError) -> WebResponse {
+  case error {
+    social.NotFound -> error_response(404, "Serviço ou item não encontrado.")
+    social.Forbidden -> error_response(403, "Acesso não autorizado.")
+    social.InvalidComment ->
+      error_response(
+        400,
+        "O comentário precisa ter entre 1 e 1.000 caracteres.",
+      )
+    social.RateLimited ->
+      error_response(429, "Aguarde antes de enviar novamente.")
+    social.QueryFailed ->
+      error_response(503, "Não foi possível executar a ação.")
+  }
+}
+
+fn admin_action(
+  req,
+  db,
+  config,
+  session,
+  method,
+  path: List(String),
+) -> WebResponse {
+  let actor = accounts.session_user(session).id
+  case method, path {
+    Get, [] -> admin_page(db, session, 1)
+    Get, ["page", raw] ->
+      case int.parse(raw) {
+        Ok(page) if page >= 1 && page <= 500 -> admin_page(db, session, page)
+        _ -> error_response(404, "Página não encontrada.")
+      }
+    Post, _ ->
+      case protected_form(req, config, session) {
+        Error(res) -> res
+        Ok(form) ->
+          case path {
+            ["publish"] ->
+              case settings(form) {
+                Ok(input) ->
+                  case
+                    private_endpoint.allowed(input.url, config.allowed_hosts)
+                    && input.interval_seconds >= 30
+                    && input.interval_seconds <= 86_400
+                    && string.length(input.name) <= 100
+                  {
+                    False ->
+                      error_response(
+                        400,
+                        "Host HTTPS ou configurações não autorizadas.",
+                      )
+                    True ->
+                      case
+                        service.new(
+                          input.name,
+                          canonical_url(input.url),
+                          input.expected_status,
+                          input.interval_seconds,
+                          service.Community,
+                        )
+                      {
+                        Ok(service) ->
+                          case catalog_admin.publish(db, actor, service) {
+                            Ok(_) -> redirect("/admin")
+                            Error(catalog_admin.DuplicateUrl) ->
+                              error_response(
+                                409,
+                                "URL já cadastrada ou publicação não autorizada.",
+                              )
+                            Error(_) ->
+                              error_response(
+                                503,
+                                "Não foi possível publicar o serviço.",
+                              )
+                          }
+                        Error(_) ->
+                          error_response(400, "Configurações inválidas.")
+                      }
+                  }
+                Error(_) -> error_response(400, "Configurações inválidas.")
+              }
+            ["services", raw, action] ->
+              with_id(raw, fn(id) {
+                let response = case action {
+                  "enable" -> catalog_admin.set_enabled(db, actor, id, True)
+                  "disable" -> catalog_admin.set_enabled(db, actor, id, False)
+                  "archive" -> catalog_admin.archive(db, actor, id)
+                  _ -> Error(catalog_admin.DeniedOrMissing)
+                }
+                case response {
+                  Ok(_) -> redirect("/admin")
+                  Error(_) ->
+                    error_response(
+                      404,
+                      "Serviço não encontrado ou ação não autorizada.",
+                    )
+                }
+              })
+            ["hide", "comment", raw] ->
+              case social.hide_comment(db, actor, raw) {
+                Ok(_) -> redirect("/admin")
+                Error(error) -> social_error(error)
+              }
+            ["hide", "report", raw] ->
+              case social.hide_report(db, actor, raw) {
+                Ok(_) -> redirect("/admin")
+                Error(error) -> social_error(error)
+              }
+            _ -> error_response(404, "Página não encontrada.")
+          }
+      }
+    _, _ -> error_response(404, "Página não encontrada.")
+  }
+}
+
+fn canonical_url(value: String) -> String {
+  case uri.parse(string.trim(value)) {
+    Ok(url) ->
+      uri.to_string(
+        uri.Uri(
+          ..url,
+          host: option.map(url.host, string.lowercase),
+          port: None,
+          path: case url.path {
+            "" -> "/"
+            path -> path
+          },
+        ),
+      )
+    Error(_) -> value
+  }
+}
+
+fn admin_page(db, session, page) -> WebResponse {
+  let actor = accounts.session_user(session).id
+  case
+    public_services.catalog(db, page, timestamp.system_time()),
+    social.moderation_queue(db, actor)
+  {
+    Ok(catalog), Ok(queue) -> {
+      let rows =
+        list.map(catalog.services, fn(item) {
+          let base = "/admin/services/" <> item.id
+          let action = case item.enabled {
+            True -> button_form(base <> "/disable", session, "Pausar")
+            False -> button_form(base <> "/enable", session, "Retomar")
+          }
+          "<li>"
+          <> render.escape(item.name)
+          <> action
+          <> button_form(
+            base <> "/archive",
+            session,
+            "Remover do catálogo sem excluir histórico",
+          )
+          <> "</li>"
+        })
+        |> string.concat
+      let content =
+        list.map(queue, fn(item) {
+          let kind = case item.kind {
+            social.CommentContent -> "comment"
+            social.FailureReportContent -> "report"
+          }
+          "<li>"
+          <> render.escape(item.author)
+          <> " · "
+          <> case item.body {
+            Some(body) -> render.escape(body)
+            None -> "Relato de falha"
+          }
+          <> button_form(
+            "/admin/hide/" <> kind <> "/" <> item.id,
+            session,
+            "Ocultar",
+          )
+          <> "</li>"
+        })
+        |> string.concat
+      let pages = case page > 1, catalog.more {
+        False, False -> ""
+        True, False -> admin_link(page - 1, "Anterior")
+        False, True -> admin_link(page + 1, "Próxima")
+        True, True ->
+          admin_link(page - 1, "Anterior")
+          <> " "
+          <> admin_link(page + 1, "Próxima")
+      }
+      render.html(
+        200,
+        "Administração",
+        "<h2>Publicar serviço</h2>"
+          <> form_start("/admin/publish", session)
+          <> settings_inputs("", "", 200, 60, True)
+          <> "<button>Publicar</button></form><h2>Catálogo</h2><ul>"
+          <> rows
+          <> "</ul>"
+          <> pages
+          <> "<h2>Moderação</h2><ul>"
+          <> content
+          <> "</ul>",
+      )
+    }
+    _, _ -> error_response(503, "Não foi possível carregar a administração.")
+  }
+}
+
+fn admin_link(page, title) -> String {
+  "<a href='/admin/page/" <> int.to_string(page) <> "'>" <> title <> "</a>"
+}

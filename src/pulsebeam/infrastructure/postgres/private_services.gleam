@@ -135,7 +135,9 @@ pub fn create_owned(
 
 fn lock_owner(tx: pog.Connection, id: String) -> Result(Nil, Error) {
   case
-    pog.query("SELECT 1 FROM users WHERE id = $1::uuid FOR UPDATE")
+    pog.query(
+      "SELECT 1 FROM users AS u, LATERAL pg_advisory_xact_lock(hashtextextended(u.id::text, 13)) WHERE u.id = $1::uuid",
+    )
     |> pog.parameter(pog.text(id))
     |> pog.returning(decode.at([0], decode.int))
     |> pog.execute(tx)

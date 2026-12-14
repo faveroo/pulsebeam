@@ -427,6 +427,13 @@ fn detail_html(report: Detail, period: String) {
       <> "</dd></dl></section><section><h2>History</h2>"
       <> history
       <> "</section>"
-      <> health,
+      <> health
+      <> case envoy.get("PULSEBEAM_WEB_ORIGIN") {
+      Ok(_) ->
+        "<p><a href='/community/"
+        <> render.escape(report.service.id)
+        <> "'>Incidentes e comunidade</a></p>"
+      Error(_) -> ""
+    },
   )
 }

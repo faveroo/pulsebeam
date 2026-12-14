@@ -1,0 +1,191 @@
+#!/usr/bin/env python3
+"""Exercise v1 user-facing flows over real HTTP in a disposable test database."""
+import http.client
+import os
+import re
+import signal
+import socket
+import subprocess
+import tempfile
+import time
+from urllib.parse import urlencode, urlsplit
+from uuid import uuid4
+
+WRITER = os.environ["PULSEBEAM_DATABASE_URL"]
+if urlsplit(WRITER).path != "/pulsebeam_test":
+    raise SystemExit("Run only on a disposable pulsebeam_test database")
+WEB_DB = os.environ.get("PULSEBEAM_WEB_DATABASE_URL", WRITER)
+if urlsplit(WEB_DB).path != "/pulsebeam_test":
+    raise SystemExit("Web DB must also be pulsebeam_test")
+
+
+def sql(query):
+    return subprocess.check_output(
+        ["psql", "--dbname", WRITER, "-XAtq", "-v", "ON_ERROR_STOP=1"],
+        text=True, input=query, timeout=12,
+    ).strip()
+
+
+def main():
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+    origin = f"http://127.0.0.1:{port}"
+    prefix = "test_" + uuid4().hex[:10]
+    names = [prefix + suffix for suffix in ("a", "b", "admin")]
+    host = prefix.replace("_", "-") + ".example.invalid"
+    target = "https://" + host + "/"
+    label = f"Public {prefix}"
+
+    class Client:
+        def __init__(self):
+            self.cookie = ""
+
+        def call(self, path, status, form=None, own_origin=True):
+            headers = {}
+            if self.cookie:
+                headers["Cookie"] = self.cookie
+            payload = None
+            if form is not None:
+                payload = urlencode(form)
+                headers.update({"Origin": origin if own_origin else "http://example.invalid",
+                                "Content-Type": "application/x-www-form-urlencoded"})
+            c = http.client.HTTPConnection("127.0.0.1", port, timeout=6)
+            try:
+                c.request("GET" if form is None else "POST", path, payload, headers)
+                r = c.getresponse()
+                body = r.read().decode()
+                assert r.status == status, (path, status, r.status, body)
+                cookie = r.getheader("Set-Cookie")
+                if cookie:
+                    assert "HttpOnly" in cookie and "SameSite=Lax" in cookie, cookie
+                    self.cookie = cookie.split(";", 1)[0]
+                return body
+            finally:
+                c.close()
+
+    def csrf(page):
+        return re.search(r"name='csrf' value='([a-zA-Z0-9_-]+)'", page)[1]
+
+    def exercise():
+        anon, alice, bob, admin = (Client() for _ in range(4))
+        anon.call("/my", 303)
+        password = "Fixture pass 42!"
+        for username in names:
+            anon.call("/register", 303, dict(username=username, password=password))
+        sql(f"UPDATE users SET role='admin' WHERE username='{names[2]}';")
+        anon.call("/login", 403, dict(username=names[0], password=password), own_origin=False)
+        for browser, username in zip((alice, bob, admin), names):
+            browser.call("/login", 303, dict(username=username, password=password))
+        assert names[0] in alice.call("/my", 200)
+        acsrf = csrf(alice.call("/my/new", 200))
+        bcsrf = csrf(bob.call("/my/new", 200))
+        config = dict(name="Private " + prefix, url=target + "personal", status="200", interval="60", enabled="on")
+        alice.call("/my/new", 403, {**config, "csrf": "bad"})
+        alice.call("/my/new", 400, {**config, "csrf": acsrf, "url": "https://127.0.0.1/"})
+        alice.call("/my/new", 303, {**config, "csrf": acsrf})
+        private_id = sql(f"SELECT id FROM services WHERE name='Private {prefix}';")
+        private = "/my/" + private_id
+        assert config["url"] in alice.call(private, 200)
+        bob.call(private, 404)
+        bob.call(private, 404, {**config, "csrf": bcsrf})
+        anon.call("/api/v1/services/" + private_id, 404)
+        anon.call("/community/" + private_id, 404)
+        bob.call("/admin", 403)
+
+        admin_csrf = csrf(admin.call("/admin", 200))
+        public_config = dict(name=label, url=target, status="200", interval="60", csrf=admin_csrf)
+        admin.call("/admin/publish", 303, public_config)
+        admin.call("/admin/publish", 409, public_config)
+        public_id = sql(f"SELECT id FROM services WHERE name='{label}';")
+        community = "/community/" + public_id
+        details = "/api/v1/services/" + public_id
+        assert target not in anon.call(details, 200)
+        assert "health" in anon.call(details, 200)
+        alice.call(community + "/favorite", 303, {"csrf": acsrf})
+        alice.call(community + "/comment", 303, {"csrf": acsrf, "body": "<script>text</script>"})
+        alice.call(community + "/report", 303, {"csrf": acsrf})
+        alice.call(community + "/report", 429, {"csrf": acsrf})
+        thread = anon.call(community, 200)
+        assert "&lt;script&gt;text&lt;/script&gt;" in thread and "<script>text</script>" not in thread
+        assert "1 nas últimas 24h" in thread
+
+        sql(f"""
+            INSERT INTO service_checks (service_id,checked_at,status,http_status,latency_ms) VALUES
+            ('{public_id}',now()-interval '3 minutes','up',200,50),
+            ('{public_id}',now()-interval '2 minutes','down',503,60),
+            ('{public_id}',now()-interval '1 minute','up',200,40);
+        """)
+        alice_page = alice.call("/my", 200)
+        assert "ficou indisponível" in alice_page and "voltou a responder" in alice_page
+        assert "ficou indisponível" not in bob.call("/my", 200)
+        alert_id = re.search(r"action='/my/alerts/(\d+)'", alice_page)[1]
+        bob.call("/my/alerts/" + alert_id, 404, {"csrf": bcsrf})
+        alice.call("/my/alerts/" + alert_id, 303, {"csrf": acsrf})
+        follow_page = alice.call("/my", 200)
+        assert f"action='/my/alerts/{alert_id}'" not in follow_page
+
+        admin_page = admin.call("/admin", 200)
+        comment_id = re.search(r"action='/admin/hide/comment/([a-f0-9-]+)'", admin_page)[1]
+        report_id = re.search(r"action='/admin/hide/report/([a-f0-9-]+)'", admin_page)[1]
+        bob.call("/admin/hide/comment/" + comment_id, 403, {"csrf": bcsrf})
+        admin.call("/admin/hide/comment/" + comment_id, 303, {"csrf": admin_csrf})
+        admin.call("/admin/hide/report/" + report_id, 303, {"csrf": admin_csrf})
+        visible = anon.call(community, 200)
+        assert "script" not in visible and "0 nas últimas 24h" in visible
+        assert sql(f"SELECT count(*) FROM service_checks WHERE service_id='{public_id}';") == "3"
+        admin.call("/admin/services/" + public_id + "/disable", 303, {"csrf": admin_csrf})
+        admin.call("/admin/services/" + public_id + "/archive", 303, {"csrf": admin_csrf})
+        anon.call(details, 404)
+        anon.call(community, 404)
+        assert label not in alice.call("/my", 200)
+        old_cookie = alice.cookie
+        alice.call("/logout", 303, {"csrf": acsrf})
+        alice.cookie = old_cookie
+        alice.call("/my", 303)
+
+    def clean():
+        users = ", ".join(f"'{name}'" for name in names)
+        labels = f"'Private {prefix}', '{label}'"
+        sql(f"""
+          DELETE FROM community_comments WHERE service_id IN (SELECT id FROM services WHERE name IN ({labels}));
+          DELETE FROM community_failure_reports WHERE service_id IN (SELECT id FROM services WHERE name IN ({labels}));
+          DELETE FROM service_checks WHERE service_id IN (SELECT id FROM services WHERE name IN ({labels}));
+          DELETE FROM services WHERE name IN ({labels});
+          DELETE FROM users WHERE username IN ({users});
+        """)
+
+    with tempfile.TemporaryFile(mode="w+") as log:
+        worker = subprocess.Popen(
+            ["gleam", "run", "-m", "pulsebeam/web_app"],
+            env={**os.environ, "PULSEBEAM_WEB_BIND": "127.0.0.1",
+                 "PULSEBEAM_WEB_PORT": str(port), "PULSEBEAM_WEB_ORIGIN": origin,
+                 "PULSEBEAM_WEB_DATABASE_URL": WEB_DB,
+                 "PULSEBEAM_REGISTRATION_OPEN": "true", "PULSEBEAM_MANAGED_HOSTS": host},
+            stdout=log, stderr=log, start_new_session=True,
+        )
+        try:
+            deadline = time.monotonic() + 35
+            while time.monotonic() < deadline and worker.poll() is None:
+                try:
+                    Client().call("/healthz", 200)
+                    break
+                except OSError:
+                    time.sleep(.2)
+            else:
+                raise AssertionError("Platform did not start")
+            exercise()
+            print("Platform HTTP smoke: authentication, CSRF, ownership, catalogue, incidents, moderation and logout passed.")
+        except Exception:
+            log.seek(0)
+            print(log.read())
+            raise
+        finally:
+            if worker.poll() is None:
+                os.killpg(worker.pid, signal.SIGTERM)
+            worker.wait(timeout=8)
+            clean()
+
+
+if __name__ == "__main__":
+    main()
