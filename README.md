@@ -13,11 +13,21 @@ to start the monitor, web application, and database.
 Actual PulseBeam v1.0 screens captured in an isolated local instance with
 fictional services and seeded monitoring history. These are demonstration
 screens, not a live status page.
-The interface uses inline SVG icons and CSS transitions, with reduced-motion support.
+Status badges pair inline SVG icons with text. The **Theme** menu offers
+**System**, **Light**, and **Dark** and remembers your choice in this browser.
+With JavaScript disabled, the interface follows the system theme. CSS
+animations respect reduced-motion settings.
 
 ### Community catalog
 
-![Public PulseBeam catalog listing four services with up, down, and paused states](docs/screenshots/community-catalog.png)
+![Public PulseBeam catalog in light mode with arrow, pause, and no-data status badges](docs/screenshots/community-catalog.png)
+
+<details>
+<summary>See the dark theme</summary>
+
+![Public PulseBeam catalog in dark mode showing all four status badges](docs/screenshots/community-dark.png)
+
+</details>
 
 ### Service history and Health Score
 
@@ -30,12 +40,12 @@ The interface uses inline SVG icons and CSS transitions, with reduced-motion sup
 
 ### My PulseBeam
 
-![Signed-in PulseBeam dashboard with private services, favorites, and downtime and recovery alerts](docs/screenshots/my-pulsebeam.png)
+![Signed-in PulseBeam dashboard in dark mode with private services and favorites](docs/screenshots/my-pulsebeam.png)
 
 <details>
 <summary>See the mobile layout</summary>
 
-<img src="docs/screenshots/community-mobile.png" width="390" alt="Mobile Community catalog with stacked service cards and labeled status badges">
+<img src="docs/screenshots/community-mobile.png" width="390" alt="Mobile Community catalog in dark mode with stacked service cards and labeled SVG status badges">
 
 </details>
 
