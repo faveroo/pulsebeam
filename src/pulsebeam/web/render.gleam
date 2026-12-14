@@ -23,7 +23,7 @@ pub fn send(
   |> response.set_header("content-type", content_type)
   |> response.set_header("cache-control", "no-store")
   |> response.set_header("x-content-type-options", "nosniff")
-  |> response.set_header("referrer-policy", "no-referrer")
+  |> response.set_header("referrer-policy", "same-origin")
   |> response.set_header("x-frame-options", "DENY")
   |> response.set_header(
     "content-security-policy",
