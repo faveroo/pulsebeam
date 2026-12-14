@@ -4,3 +4,5 @@ erl_crash.dump
 .env
 .env.*
 !.env.example
+# Non-secret deployment template
+!.env.selfhost.example

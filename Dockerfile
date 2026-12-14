@@ -11,3 +11,16 @@ RUN gleam deps download
 COPY . .
 
 CMD ["sleep", "infinity"]
+
+FROM development AS builder
+RUN gleam export erlang-shipment
+
+FROM erlang:28-alpine AS release
+RUN apk add --no-cache ca-certificates \
+    && addgroup -S pulsebeam \
+    && adduser -S -G pulsebeam pulsebeam
+WORKDIR /app
+COPY --from=builder /workspace/build/erlang-shipment/ ./
+COPY docker/run.sh ./run.sh
+USER pulsebeam
+ENTRYPOINT ["/bin/sh", "/app/run.sh"]
