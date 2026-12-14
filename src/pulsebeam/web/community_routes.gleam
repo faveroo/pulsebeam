@@ -27,9 +27,21 @@ pub fn handle(
   db: pog.Connection,
   config: Config,
 ) -> Option(WebResponse) {
-  case req.method, request.path_segments(req) {
+  // Keep old links and form targets working alongside the new Status URLs.
+  let path = case request.path_segments(req) {
+    ["status", id, "incidents", ..rest] -> ["community", id, ..rest]
+    other -> other
+  }
+  case req.method, path {
     Get, ["community", raw] ->
-      Some(with_id(raw, fn(id) { public_thread(req, db, id) }))
+      Some(
+        with_id(raw, fn(id) {
+          public_thread(req, db, id, config.social_enabled)
+        }),
+      )
+    Post, ["community", _, action]
+      if !config.social_enabled && { action == "comment" || action == "report" }
+    -> Some(error_response(404, "Página não encontrada."))
     Post, ["community", raw, action] ->
       Some(with_id(raw, fn(id) { write_thread(req, db, config, id, action) }))
     method, ["admin", ..tail] ->
@@ -58,9 +70,10 @@ fn public_thread(
   req: WebRequest,
   db: pog.Connection,
   id: service.ServiceId,
+  social_enabled: Bool,
 ) -> WebResponse {
   let raw = service.service_id_to_string(id)
-  let base = "/community/" <> raw
+  let base = "/status/" <> raw <> "/incidents"
   case social.public_thread(db, id), incidents.public_incidents(db, id) {
     Ok(thread), Ok(episodes) -> {
       let comments =
@@ -89,24 +102,29 @@ fn public_thread(
         |> string.concat
       let actions = case authorization(req, db) {
         Ok(session) ->
-          form_start(base <> "/comment", session)
-          <> "<label class='field'>Comentário <textarea required name='body' maxlength='1000'></textarea></label><button>Publicar</button></form>"
-          <> button_form(base <> "/report", session, "Relatar falha")
+          case social_enabled {
+            True ->
+              form_start(base <> "/comment", session)
+              <> "<label class='field'>Comentário <textarea required name='body' maxlength='1000'></textarea></label><button>Publicar</button></form>"
+              <> button_form(base <> "/report", session, "Relatar falha")
+            False -> ""
+          }
           <> button_form(base <> "/favorite", session, "Seguir")
           <> button_form(base <> "/unfavorite", session, "Deixar de seguir")
         Error(_) ->
-          "<p><a href='/login'>Entre para comentar, relatar ou seguir.</a></p>"
+          "<p><a href='/login'>Entre para seguir este serviço.</a></p>"
       }
-      render.html(
+      render.html_for(
+        True,
         200,
-        "Comunidade",
-        "<a class='backlink' href='/services/"
+        "Incidentes e acompanhamento",
+        "<a class='backlink' href='/status/"
           <> raw
           <> "'>"
           <> icons.svg(icons.ArrowLeft)
           <> "Ver monitoramento</a><header class='page-intro'><div><p class='eyebrow'>"
           <> icons.svg(icons.Message)
-          <> "Serviço público</p><h1>Comunidade</h1></div></header>"
+          <> "Serviço público</p><h1>Incidentes e acompanhamento</h1></div></header>"
           <> "<div class='dashboard-grid'><section class='card'>"
           <> render.section_title(
           icons.Pulse,
@@ -117,22 +135,36 @@ fn public_thread(
           "" -> "<p class='empty'>Nenhum incidente registrado.</p>"
           _ -> "<ul>" <> history <> "</ul>"
         }
-          <> "</section><section class='card'>"
-          <> render.section_title(
-          icons.Alert,
-          "Relatos da comunidade",
-          "Separados do estado técnico.",
-        )
-          <> "<p><strong>"
-          <> int.to_string(thread.reports_last_day)
-          <> "</strong> nas últimas 24h. Relatos não alteram o estado técnico.</p></section></div>"
-          <> "<section class='card'>"
-          <> render.section_title(
-          icons.Message,
-          "Comentários",
-          "Discussão sobre o serviço.",
-        )
-          <> comments
+          <> "</section>"
+          <> case social_enabled {
+          True ->
+            "<section class='card'>"
+            <> render.section_title(
+              icons.Alert,
+              "Relatos da comunidade",
+              "Separados do estado técnico.",
+            )
+            <> "<p><strong>"
+            <> int.to_string(thread.reports_last_day)
+            <> "</strong> nas últimas 24h. Relatos não alteram o estado técnico.</p></section>"
+          False -> ""
+        }
+          <> "</div><section class='card'>"
+          <> case social_enabled {
+          True ->
+            render.section_title(
+              icons.Message,
+              "Comentários",
+              "Discussão sobre o serviço.",
+            )
+            <> comments
+          False ->
+            render.section_title(
+              icons.Star,
+              "Acompanhar serviço",
+              "Receba alertas na área privada.",
+            )
+        }
           <> "<div class='community-actions'>"
           <> actions
           <> "</div></section>",
@@ -157,7 +189,8 @@ fn write_thread(
         Error(res) -> res
         Ok(form) -> {
           let actor = accounts.session_user(session).id
-          let back = "/community/" <> service.service_id_to_string(id)
+          let back =
+            "/status/" <> service.service_id_to_string(id) <> "/incidents"
           case action {
             "comment" ->
               case social.add_comment(db, id, actor, field(form, "body")) {
@@ -205,17 +238,18 @@ fn social_error(error: social.SocialError) -> WebResponse {
 fn admin_action(
   req,
   db,
-  config,
+  config: Config,
   session,
   method,
   path: List(String),
 ) -> WebResponse {
   let actor = accounts.session_user(session).id
   case method, path {
-    Get, [] -> admin_page(db, session, 1)
+    Get, [] -> admin_page(db, session, 1, config.social_enabled)
     Get, ["page", raw] ->
       case int.parse(raw) {
-        Ok(page) if page >= 1 && page <= 500 -> admin_page(db, session, page)
+        Ok(page) if page >= 1 && page <= 500 ->
+          admin_page(db, session, page, config.social_enabled)
         _ -> error_response(404, "Página não encontrada.")
       }
     Post, _ ->
@@ -284,12 +318,12 @@ fn admin_action(
                     )
                 }
               })
-            ["hide", "comment", raw] ->
+            ["hide", "comment", raw] if config.social_enabled ->
               case social.hide_comment(db, actor, raw) {
                 Ok(_) -> redirect("/admin")
                 Error(error) -> social_error(error)
               }
-            ["hide", "report", raw] ->
+            ["hide", "report", raw] if config.social_enabled ->
               case social.hide_report(db, actor, raw) {
                 Ok(_) -> redirect("/admin")
                 Error(error) -> social_error(error)
@@ -319,11 +353,14 @@ fn canonical_url(value: String) -> String {
   }
 }
 
-fn admin_page(db, session, page) -> WebResponse {
+fn admin_page(db, session, page, social_enabled) -> WebResponse {
   let actor = accounts.session_user(session).id
   case
     public_services.catalog(db, page, timestamp.system_time()),
-    social.moderation_queue(db, actor)
+    case social_enabled {
+      True -> social.moderation_queue(db, actor)
+      False -> Ok([])
+    }
   {
     Ok(catalog), Ok(queue) -> {
       let rows =
@@ -374,7 +411,8 @@ fn admin_page(db, session, page) -> WebResponse {
           <> " "
           <> admin_link(page + 1, "Próxima")
       }
-      render.html(
+      render.html_for(
+        True,
         200,
         "Administração",
         "<h2>Publicar serviço</h2>"
@@ -384,9 +422,10 @@ fn admin_page(db, session, page) -> WebResponse {
           <> rows
           <> "</ul>"
           <> pages
-          <> "<h2>Moderação</h2><ul>"
-          <> content
-          <> "</ul>",
+          <> case social_enabled {
+          True -> "<h2>Moderação</h2><ul>" <> content <> "</ul>"
+          False -> ""
+        },
       )
     }
     _, _ -> error_response(503, "Não foi possível carregar a administração.")

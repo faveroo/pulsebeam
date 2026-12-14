@@ -65,7 +65,9 @@ def request(host, path, expected, method="GET"):
 
 
 def test(host):
-    html_catalog = request(host, "/", 200)
+    html_catalog = request(host, "/status", 200)
+    assert "Service status" in html_catalog
+    assert request(host, "/", 200) == html_catalog == request(host, "/services", 200)
     assert "&lt;Probe &amp; Co&gt;" in html_catalog and "<Probe & Co>" not in html_catalog
     assert "private-hidden-web-fixture" not in html_catalog
     assert "class='service-card'" in html_catalog
@@ -101,6 +103,7 @@ def test(host):
     assert "no-public-url-data" not in json.dumps(data)
 
     detail = request(host, html + public_id + "?period=7d", 200)
+    assert request(host, "/status/" + public_id + "?period=7d", 200) == detail
     assert "<th scope=col>Latency (ms)</th>" in detail
     assert "href='?period=7d' aria-current='page'" in detail
     assert "Monthly Health Score, 0 to 100" in detail
@@ -138,7 +141,8 @@ def main():
             )
             server = subprocess.Popen(
                 ["gleam", "run", "-m", "pulsebeam/web"],
-                env={**os.environ, "PULSEBEAM_WEB_BIND": "127.0.0.1", "PULSEBEAM_WEB_PORT": str(port)},
+                env={**os.environ, "PULSEBEAM_WEB_BIND": "127.0.0.1",
+                     "PULSEBEAM_WEB_PORT": str(port), "PULSEBEAM_STATUS_ENABLED": "true"},
                 stdout=log,
                 stderr=log,
                 start_new_session=True,

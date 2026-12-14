@@ -44,6 +44,15 @@ pub fn html(
   title: String,
   content: String,
 ) -> Response(ResponseData) {
+  html_for(False, status, title, content)
+}
+
+pub fn html_for(
+  status_enabled: Bool,
+  status: Int,
+  title: String,
+  content: String,
+) -> Response(ResponseData) {
   send(
     status,
     "text/html; charset=utf-8",
@@ -58,9 +67,11 @@ pub fn html(
       <> icons.svg(icons.Pulse)
       <> "</span>Pulsebeam</a>"
       <> theme.control
-      <> "<div class='site-links'><a href='/services'>"
-      <> icons.svg(icons.Grid)
-      <> "Community</a>"
+      <> "<div class='site-links'>"
+      <> case status_enabled {
+      True -> "<a href='/status'>" <> icons.svg(icons.Grid) <> "Status</a>"
+      False -> ""
+    }
       <> case envoy.get("PULSEBEAM_WEB_ORIGIN") {
       Ok(_) -> "<a href='/my'>" <> icons.svg(icons.Lock) <> "My PulseBeam</a>"
       Error(_) -> ""

@@ -43,7 +43,14 @@ pub fn main() -> Nil {
         Ok(database) -> {
           let host = result.unwrap(envoy.get("PULSEBEAM_WEB_BIND"), "127.0.0.1")
           case
-            start_with(database, host, port, fn(_, _) { None }, monthly_health)
+            start_with(
+              database,
+              host,
+              port,
+              envoy.get("PULSEBEAM_STATUS_ENABLED") == Ok("true"),
+              fn(_, _) { None },
+              monthly_health,
+            )
           {
             Ok(_) -> process.sleep_forever()
             Error(_) -> cli_args.fail("Could not start Pulsebeam HTTP server.")
@@ -85,17 +92,18 @@ pub fn start(
   port: Int,
   extension: Extension,
 ) {
-  start_with(database, host, port, extension, fn(_, _, _) { Ok([]) })
+  start_with(database, host, port, False, extension, fn(_, _, _) { Ok([]) })
 }
 
 pub fn start_with(
   database: pog.Connection,
   host: String,
   port: Int,
+  status_enabled: Bool,
   extension: Extension,
   health: HealthReader,
 ) {
-  mist.new(fn(req) { handle(req, database, extension, health) })
+  mist.new(fn(req) { handle(req, database, status_enabled, extension, health) })
   |> mist.bind(host)
   |> mist.port(port)
   |> mist.start()
@@ -104,6 +112,7 @@ pub fn start_with(
 pub fn handle(
   req: Request(Connection),
   database: pog.Connection,
+  status_enabled: Bool,
   extension: Extension,
   health: HealthReader,
 ) -> Response(ResponseData) {
@@ -113,10 +122,6 @@ pub fn handle(
     _ -> Html
   }
   case req.method, path {
-    Get, [] | Get, ["services"] | Get, ["api", "v1", "services"] ->
-      catalog(req, database, format)
-    Get, ["services", id] | Get, ["api", "v1", "services", id] ->
-      detail(req, database, format, id, health)
     Get, ["healthz"] ->
       case connection.ping(database) {
         Ok(_) ->
@@ -126,10 +131,27 @@ pub fn handle(
           )
         Error(_) -> problem(Json, 503, "Service unavailable")
       }
-    _, [] | _, ["services"] | _, ["api", "v1", "services"] ->
-      method_not_allowed(format)
-    _, ["services", _] | _, ["api", "v1", "services", _] | _, ["healthz"] ->
-      method_not_allowed(format)
+    _, ["healthz"] -> method_not_allowed(Json)
+    _, ["status", ..]
+    | _, ["services", ..]
+    | _, ["api", "v1", "services", ..]
+      if !status_enabled
+    -> problem(format, 404, "Not found")
+    Get, [] if status_enabled -> catalog(req, database, Html)
+    Get, ["status"] | Get, ["services"] | Get, ["api", "v1", "services"] ->
+      catalog(req, database, format)
+    Get, ["status", id]
+    | Get, ["services", id]
+    | Get, ["api", "v1", "services", id]
+    -> detail(req, database, format, id, health)
+    _, [] if status_enabled -> method_not_allowed(Html)
+    _, ["status"]
+    | _, ["services"]
+    | _, ["api", "v1", "services"]
+    | _, ["status", _]
+    | _, ["services", _]
+    | _, ["api", "v1", "services", _]
+    -> method_not_allowed(format)
     _, _ ->
       case extension(req, database) {
         Some(response) -> response
@@ -210,7 +232,7 @@ fn problem(format: Format, status: Int, message: String) {
         message,
         "<h1>"
           <> render.escape(message)
-          <> "</h1><p><a href='/services'>Back to Community</a></p>",
+          <> "</h1><p><a href='/'>Back to home</a></p>",
       )
     Json ->
       render.json_response(
@@ -264,7 +286,7 @@ fn catalog_html(catalog: Page, page: Int) {
         Some(at) -> "Checked " <> friendly_utc(at) <> " UTC"
         None -> "No observations yet"
       }
-      "<li><a class='service-card' href='/services/"
+      "<li><a class='service-card' href='/status/"
       <> render.escape(entry.id)
       <> "'>"
       <> "<span class='icon-tile'>"
@@ -316,13 +338,14 @@ fn catalog_html(catalog: Page, page: Int) {
       <> "</strong></div>"
     })
     |> string.concat
-  render.html(
+  render.html_for(
+    True,
     200,
-    "Community",
+    "Status",
     "<header class='page-intro'><div><p class='eyebrow'>"
       <> icons.svg(icons.Grid)
       <> "Public monitoring</p>"
-      <> "<h1>Community status</h1><p class='lead'>Availability and response times for operator-approved services.</p></div></header>"
+      <> "<h1>Service status</h1><p class='lead'>Availability and response times for operator-approved services.</p></div></header>"
       <> "<h2 id='catalog-title'>Services on this page</h2><div class='catalog-summary' aria-labelledby='catalog-title'>"
       <> summaries
       <> "</div>"
@@ -482,19 +505,20 @@ fn detail_html(report: Detail, period: String) {
   }
   let community = case envoy.get("PULSEBEAM_WEB_ORIGIN") {
     Ok(_) ->
-      "<p><a class='button' href='/community/"
+      "<p><a class='button' href='/status/"
       <> render.escape(report.service.id)
-      <> "'>"
+      <> "/incidents'>"
       <> icons.svg(icons.Message)
-      <> "Incidentes e comunidade</a></p>"
+      <> "Incidentes e acompanhamento</a></p>"
     Error(_) -> ""
   }
-  render.html(
+  render.html_for(
+    True,
     200,
     report.service.name,
-    "<a class='backlink' href='/services'>"
+    "<a class='backlink' href='/status'>"
       <> icons.svg(icons.ArrowLeft)
-      <> "Community catalog</a>"
+      <> "Status</a>"
       <> "<header class='page-intro'><div><p class='eyebrow'>"
       <> icons.svg(icons.Server)
       <> "Service overview</p><h1>"

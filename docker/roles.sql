@@ -13,7 +13,7 @@ ALTER ROLE pulsebeam_monitor PASSWORD :'monitor_password';
 GRANT USAGE ON SCHEMA public TO pulsebeam_web, pulsebeam_monitor;
 
 GRANT SELECT, INSERT, UPDATE ON services TO pulsebeam_web;
-GRANT SELECT ON service_checks, incidents TO pulsebeam_web;
+GRANT SELECT ON service_checks, incidents, status_upgrade_default TO pulsebeam_web;
 GRANT SELECT ON users TO pulsebeam_web;
 GRANT INSERT (username, password_hash) ON users TO pulsebeam_web;
 -- Row locks used for moderation require UPDATE privilege on some user column.
