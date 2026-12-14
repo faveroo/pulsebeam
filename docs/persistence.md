@@ -1,6 +1,6 @@
 # Persistence Architecture
 
-> Status: Stage 4 persistence architecture (ADR-0003). The PostgreSQL `ServiceRepository` and `ServiceCheckRepository` adapters are implemented through Issues #16 and #17. Issue #19 integrates scheduler/runtime startup and persistence on each check; OTP supervision and automatic process recovery are future work.
+> Status: Stage 4 persistence architecture (ADR-0003). The PostgreSQL `ServiceRepository` and `ServiceCheckRepository` adapters are implemented through Issues #16 and #17. Issue #19 integrates scheduler/runtime startup and persistence on each check; The controller reloads configuration and restarts failed pipelines.
 
 ## Purpose
 
@@ -166,7 +166,7 @@ The current ServiceCheck adapter maps unavailable connections to `ConnectionFail
 
 Persistence failures must be represented as values and handled by the application/runtime layer.
 
-A failed write for one Service or ServiceCheck must not terminate unrelated monitors. The Stage 4 runtime already isolates each Service and sends a completion signal after successful or failed persistence, allowing the scheduler to continue. Unexpected BEAM process crashes still require automatic recovery in a later issue.
+A failed write for one Service or ServiceCheck must not terminate unrelated monitors. The Stage 4 runtime already isolates each Service and sends a completion signal after successful or failed persistence, allowing the scheduler to continue. The controller replaces dead pipelines on configuration refresh. Uncommitted checks are not replayed.
 
 ```text
 Monitor A -> persistence failure -> controlled error/reporting
@@ -246,7 +246,7 @@ Follow-up work (appropriate for the Stage 4 integration/runtime infrastructure w
 - Provide supervised, application-owned pool startup/shutdown rather than one pool per check or test in production.
 - Use a managed/shared test pool or explicit pool cleanup, preserving each test's independent rollback transaction.
 - Add connection-count/concurrency monitoring and test-run timeout diagnostics.
-- Make test database provisioning and integration-test execution reproducible in CI, separate from pure domain tests.
+- Split standalone domain tests from the full PostgreSQL-backed CI suite.
 
 ### Persistence diagnostics and boundaries
 

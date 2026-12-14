@@ -213,7 +213,7 @@ Implementation review and carried technical debt are documented in [Stage 3 Revi
 
 Goal: turn the Stage 3 in-memory monitoring core into a durable BEAM runtime.
 
-Planned scope:
+Delivered scope:
 - choose and document the persistence approach;
 - introduce persistence/repository boundaries;
 - persist and restore Services with stable `ServiceId` values;

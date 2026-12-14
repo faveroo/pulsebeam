@@ -32,7 +32,7 @@ docker compose stop
 docker compose start
 ```
 
-`gleam run` now starts **real, continuous monitoring** of enabled services in the configured database. It is not a web server. Run it in an interactive terminal, and press Ctrl+C to stop the development session. Component process exits are logged; automatic restart of a crashed monitor is not yet implemented.
+`gleam run` now starts **real, continuous monitoring** of enabled services in the configured database. It is not a web server. Run it in an interactive terminal, and press Ctrl+C to stop the development session. A failed service pipeline is replaced by the running application after its old workers exit.
 
 The repository is mounted at `/workspace`. Edit files with your normal host editor;
 the container sees those changes immediately. A named volume keeps Linux build
@@ -203,11 +203,48 @@ PULSEBEAM_DATABASE_URL="postgresql://pulsebeam:pulsebeam@127.0.0.1:5432/pulsebea
 Or, with Docker Compose, use `docker compose exec dev gleam run`. The application
 loads all enabled persisted services, performs the first check immediately,
 then runs each service according to its `interval_seconds`. A slow check is
-skipped until its previous result has been handled by the persister. The
-`main` process consumes success/error events and reports unexpected BEAM process
-exits. This is **detection, not supervision**: failed components are not restarted.
-Stop a manual development run with Ctrl+C (application-wide graceful termination
-remains future work).
+skipped until its previous result has been handled by the persister. The application logs persistence failures
+and reloads its desired configuration
+every five seconds after the prior refresh. Dead pipelines are retired and
+restarted without resetting unrelated services. A graceful per-service stop
+can finish an in-flight observation; it does not erase prior history.
+
+Run only one monitor instance per database. Use Ctrl+C to end a development
+run. Application-wide graceful termination is not implemented, and observations
+that have not committed when the process ends are not replayed.
+
+### Register and manage a service
+
+With Compose running, open the development database:
+
+```sh
+docker compose exec postgres psql -U pulsebeam -d pulsebeam
+```
+
+Register a demo service (or replace the URL with an endpoint you own):
+
+```sql
+INSERT INTO services (id, name, url, expected_status, interval_seconds, visibility)
+VALUES ('b66c18a0-3d4f-4da8-9873-ad42348875d3', 'Example', 'https://example.com/', 200, 30, 'private')
+ON CONFLICT (id) DO NOTHING;
+```
+
+From a separate terminal run `docker compose exec dev gleam run`. Back in
+`psql`, inspect the history or pause/resume without restarting the app:
+
+```sql
+SELECT checked_at, status, http_status, latency_ms, error_reason
+FROM service_checks
+WHERE service_id = 'b66c18a0-3d4f-4da8-9873-ad42348875d3'
+ORDER BY checked_at DESC, id DESC LIMIT 10;
+
+UPDATE services SET enabled = FALSE WHERE id = 'b66c18a0-3d4f-4da8-9873-ad42348875d3';
+-- To resume:
+UPDATE services SET enabled = TRUE WHERE id = 'b66c18a0-3d4f-4da8-9873-ad42348875d3';
+```
+
+Only register trusted endpoints. Private visibility is metadata in this
+version; it does not enforce access control or restrict network reach.
 
 ## Code Formatting
 
@@ -249,8 +286,8 @@ The PostgreSQL adapter implements these operations using `pog`, without exposing
 - After initial Compose setup, new database migrations are applied manually.
 - The complete test suite currently requires PostgreSQL. When using Compose, override `PULSEBEAM_DATABASE_URL` with the `pulsebeam_test` URL shown in the first section.
 - Test database setup is automated for fresh Compose volumes; host setup is manual.
-- Automatic ServiceCheck scheduling and persisted-history startup are implemented. A new application run reloads enabled Services, but live enable/disable synchronization and full restart recovery are not.
-- BEAM process exits are reported by the main event loop; automatic restarts, retry budgets, and structured failure recovery are not implemented.
+- Live configuration and retry after process failure are implemented. In-flight checks are not durable.
+- Recovery is bounded to one start attempt per service per refresh; a separate retry budget is not implemented.
 - Runtime `stop_and_wait` drains in-flight checks using scheduler → consumer → persister barriers. Ctrl+C still does not perform a controlled application-wide shutdown.
 - The main outcome channel reports success/failure without identifying the originating Service; use PostgreSQL history for per-Service diagnostics.
-- Pool lifecycle management, standalone domain-test execution, and automated CI integration-test setup remain technical debt.
+- Graceful application-level pool shutdown and standalone domain-test execution remain technical debt. CI runs the full suite on an isolated PostgreSQL database.

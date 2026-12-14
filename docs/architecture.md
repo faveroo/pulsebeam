@@ -1,6 +1,6 @@
 # Architecture
 
-> Status: Stage 3 Monitoring Core complete. Stage 4 PostgreSQL persistence (#16/#17), HTTP/clock ports (#18), and automatic BEAM scheduling/startup (#19) are implemented. Process exit monitoring is present, but OTP supervision, automatic restarts, and dynamic service state management remain pending. This document defines responsibility boundaries, not a frozen folder structure.
+> Status: Stage 4 persistent monitoring is implemented, including PostgreSQL, scheduling, live configuration and per-service recovery. This document defines responsibility boundaries, not a frozen folder structure.
 
 ## Architectural direction
 
@@ -203,22 +203,24 @@ The barriers are sent by the same processes that emitted the original work,
 so the receiving process can acknowledge them after processing prior requests.
 This avoids racing a parent's shutdown command against an earlier check
 message from a different sender. `Runtime.stop_and_wait` is synchronous and
-returns timeout errors; `Runtime.stop` retains its Nil API and discards them.
+returns timeout errors; `Runtime.stop` kills any remaining workers on timeout.
 
-On startup the main process monitors each runtime component with BEAM
-process monitors; it logs unexpected exits and continues processing outcomes
-from other Services. **This is failure detection, not supervision**.
-There is no automatic component restart, check timeout recovery if a component
-crashes before sending completion, or application-wide Ctrl+C graceful shutdown
-yet. A new application run reloads persisted enabled Services, but live
-enable/disable changes are not propagated automatically.
+The main loop periodically loads a tolerant PostgreSQL snapshot and gives it
+to the controller. Failed snapshots keep healthy pipelines running. Missing,
+disabled or changed services have their existing pipelines drained; after a
+component exits unexpectedly the controller kills the remaining workers in
+that pipeline. A retiring pipeline continues to reserve its service ID until
+every old worker has exited, so the same instance will not start a duplicate.
+Each service can start at most once per refresh. Checks interrupted by a crash
+are not replayed; persisted history remains queryable. This is application-level
+recovery using BEAM processes and is not an OTP supervision tree.
 
 ## Known technical debt entering Stage 4
 
 - The original `CheckHistory` implementation remains in-memory; durable history is provided separately through `ServiceCheckRepository`;
 - Service and ServiceCheck adapters are composed by the bootstrap/runtime; supervised PostgreSQL pool lifecycle is still pending;
 - integration tests currently create per-test PostgreSQL pools without explicit teardown (see [Persistence Architecture](./persistence.md#technical-debt-and-follow-up));
-- scheduler and process-exit detection exist, but no OTP supervision/restart topology or complete crash/restart recovery has been implemented;
+- one instance per database; no distributed ownership or replay of checks interrupted before commit;
 - private-history authorization remains outside the current core.
 
 See [Stage 3 Review](./stage-3-review.md) for the full Stage 3 review and [Persistence Architecture](./persistence.md) for the Stage 4 persistence boundary.
@@ -229,7 +231,7 @@ See [Stage 3 Review](./stage-3-review.md) for the full Stage 3 review and [Persi
 - ServiceCheck retention/cleanup policy until storage growth and product requirements justify a policy;
 - web framework;
 - frontend technology;
-- automatic restart/supervision policy for failed runtime processes and application-wide graceful termination;
+- application-wide graceful termination and optional OTP supervision topology;
 - exact Health Score formula;
 - incident failure/recovery thresholds;
 - notification providers.
