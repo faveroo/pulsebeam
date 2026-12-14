@@ -28,7 +28,7 @@ By default the web process listens on `127.0.0.1:8080`; override with `PULSEBEAM
 | JSON service, metrics and bounded observations | `/api/v1/services/<uuid>?period=30d` |
 | Database readiness | `/healthz` |
 
-Only `community` rows are visible in the catalog and details. Private and missing IDs return the same status and body. Neither known public nor private target URLs are exposed. The standalone web command does not compute Health Score; the integrated app can supply a monthly score callback that runs after the service passes the same public visibility filter.
+Only `community` rows are visible in the catalog and details. Private and missing IDs return the same status and body. Neither known public nor private target URLs are exposed. The monthly Health Score is computed after the service passes the same public visibility filter.
 
 ## Smoke test
 

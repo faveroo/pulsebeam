@@ -15,9 +15,12 @@ import gleam/time/timestamp.{type Timestamp}
 import mist.{type Connection, type ResponseData}
 import pog
 import pulsebeam/cli_args
+import pulsebeam/health_score
 import pulsebeam/infrastructure/postgres/connection
+import pulsebeam/infrastructure/postgres/health_repository
 import pulsebeam/infrastructure/postgres/public_services.{
   type Check, type Detail, type HealthReader, type Page, type PublicService,
+  HealthPoint,
 }
 import pulsebeam/repository/persistence_error.{NotFound}
 import pulsebeam/service
@@ -38,7 +41,9 @@ pub fn main() -> Nil {
       case connection.start(process.new_name("pulsebeam_web"), url) {
         Ok(database) -> {
           let host = result.unwrap(envoy.get("PULSEBEAM_WEB_BIND"), "127.0.0.1")
-          case start(database, host, port, fn(_, _) { None }) {
+          case
+            start_with(database, host, port, fn(_, _) { None }, monthly_health)
+          {
             Ok(_) -> process.sleep_forever()
             Error(_) -> cli_args.fail("Could not start Pulsebeam HTTP server.")
           }
@@ -58,6 +63,19 @@ fn env_port() -> Result(Int, Nil) {
     Ok(port) if port > 0 && port <= 65_535 -> Ok(port)
     _ -> Error(Nil)
   }
+}
+
+pub fn monthly_health(
+  database: pog.Connection,
+  id: service.ServiceId,
+  as_of: Timestamp,
+) {
+  health_repository.history(database, id, as_of, 6)
+  |> result.map(fn(points) {
+    list.map(points, fn(point) {
+      HealthPoint(health_score.label(point.month), point.score)
+    })
+  })
 }
 
 pub fn start(
