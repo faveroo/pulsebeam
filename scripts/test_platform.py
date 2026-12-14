@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Exercise v1 user-facing flows over real HTTP in a disposable test database."""
+from contextlib import contextmanager
 import http.client
 import os
 import re
@@ -41,7 +42,7 @@ def main():
         def __init__(self):
             self.cookie = ""
 
-        def call(self, path, status, form=None, own_origin=True):
+        def call(self, path, status, form=None, own_origin=True, location=None):
             headers = {}
             if self.cookie:
                 headers["Cookie"] = self.cookie
@@ -56,6 +57,8 @@ def main():
                 r = c.getresponse()
                 body = r.read().decode()
                 assert r.status == status, (path, status, r.status, body)
+                if location is not None:
+                    assert r.getheader("Location") == location, (path, r.getheader("Location"))
                 if path == "/login" and form is None:
                     # With no-referrer, real browsers send Origin: null on
                     # a form POST; the exact same-origin guard then fails.
@@ -161,36 +164,99 @@ def main():
           DELETE FROM users WHERE username IN ({users});
         """)
 
-    with tempfile.TemporaryFile(mode="w+") as log:
-        worker = subprocess.Popen(
-            ["gleam", "run", "-m", "pulsebeam/web_app"],
-            env={**os.environ, "PULSEBEAM_WEB_BIND": "127.0.0.1",
-                 "PULSEBEAM_WEB_PORT": str(port), "PULSEBEAM_WEB_ORIGIN": origin,
-                 "PULSEBEAM_WEB_DATABASE_URL": WEB_DB,
-                 "PULSEBEAM_REGISTRATION_OPEN": "true", "PULSEBEAM_MANAGED_HOSTS": host},
-            stdout=log, stderr=log, start_new_session=True,
-        )
-        try:
-            deadline = time.monotonic() + 35
-            while time.monotonic() < deadline and worker.poll() is None:
-                try:
-                    Client().call("/healthz", 200)
-                    break
-                except OSError:
-                    time.sleep(.2)
-            else:
-                raise AssertionError("Platform did not start")
+    @contextmanager
+    def app(status="", social="false"):
+        with tempfile.TemporaryFile(mode="w+") as log:
+            worker = subprocess.Popen(
+                ["gleam", "run", "-m", "pulsebeam/web_app"],
+                env={**os.environ, "PULSEBEAM_WEB_BIND": "127.0.0.1",
+                     "PULSEBEAM_WEB_PORT": str(port), "PULSEBEAM_WEB_ORIGIN": origin,
+                     "PULSEBEAM_WEB_DATABASE_URL": WEB_DB,
+                     "PULSEBEAM_REGISTRATION_OPEN": "true", "PULSEBEAM_MANAGED_HOSTS": host,
+                     "PULSEBEAM_STATUS_ENABLED": status, "PULSEBEAM_STATUS_SOCIAL_ENABLED": social},
+                stdout=log, stderr=log, start_new_session=True,
+            )
+            try:
+                deadline = time.monotonic() + 35
+                while time.monotonic() < deadline and worker.poll() is None:
+                    try:
+                        Client().call("/healthz", 200)
+                        break
+                    except OSError:
+                        time.sleep(.2)
+                else:
+                    raise AssertionError("Platform did not start")
+                yield
+            except Exception:
+                log.seek(0)
+                print(log.read())
+                raise
+            finally:
+                if worker.poll() is None:
+                    os.killpg(worker.pid, signal.SIGTERM)
+                worker.wait(timeout=8)
+
+    pub = str(uuid4())
+    old_default = sql("SELECT was_published FROM status_upgrade_default")
+    assert old_default in ("t", "f")
+    public_paths = (
+        "/status", f"/status/{pub}", "/services", f"/services/{pub}",
+        "/api/v1/services", f"/api/v1/services/{pub}", f"/community/{pub}", f"/status/{pub}/incidents", "/admin",
+    )
+    try:
+        sql(f"""
+          INSERT INTO services (id,name,url,expected_status,interval_seconds,visibility)
+          VALUES ('{pub}','{label}', 'https://{host}/status-modes',200,60,'community');
+          UPDATE status_upgrade_default SET was_published=false;
+        """)
+        with app(social="true"):
+            anon = Client()
+            anon.call("/", 303, location="/login")
+            assert "href='/status'" not in anon.call("/login", 200)
+            for path in public_paths:
+                assert label not in anon.call(path, 404)
+            anon.call(f"/community/{pub}/comment", 404, {"body": "hidden"})
+            anon.call("/admin/publish", 404, {})
+            anon.call("/register", 303, {"username": names[0], "password": "Fixture pass 42!"})
+            anon.call("/login", 303, {"username": names[0], "password": "Fixture pass 42!"})
+            anon.call("/", 303, location="/my")
+            dashboard = anon.call("/my", 200)
+            assert "Serviços privados" in dashboard and "Favoritos" not in dashboard
+            assert label not in dashboard
+
+        with app(status="true"):
+            anon = Client()
+            assert label in anon.call("/status", 200)
+            assert label in anon.call("/services", 200)
+            assert label in anon.call(f"/api/v1/services/{pub}", 200)
+            assert label in anon.call(f"/status/{pub}", 200)
+            assert label in anon.call(f"/services/{pub}", 200)
+            thread = anon.call(f"/status/{pub}/incidents", 200)
+            assert anon.call(f"/community/{pub}", 200) == thread
+            assert "Acompanhar serviço" in thread
+            assert "Comentários" not in thread and "Relatos da comunidade" not in thread
+            anon.call(f"/community/{pub}/comment", 404, {"body": "disabled"})
+            anon.call(f"/status/{pub}/incidents/report", 404, {})
+            anon.call("/login", 303, {"username": names[0], "password": "Fixture pass 42!"})
+            token = csrf(anon.call(f"/community/{pub}", 200))
+            anon.call(f"/status/{pub}/incidents/favorite", 303, {"csrf": token})
+            assert label in anon.call("/my", 200)
+
+        sql("UPDATE status_upgrade_default SET was_published=true")
+        with app():
+            assert label in Client().call(f"/services/{pub}", 200)
+            assert label in Client().call("/status", 200)
+        with app(status="false"):
+            for path in public_paths:
+                Client().call(path, 404)
+
+        clean()
+        with app(status="true", social="true"):
             exercise()
-            print("Platform HTTP smoke: authentication, CSRF, ownership, catalogue, incidents, moderation and logout passed.")
-        except Exception:
-            log.seek(0)
-            print(log.read())
-            raise
-        finally:
-            if worker.poll() is None:
-                os.killpg(worker.pid, signal.SIGTERM)
-            worker.wait(timeout=8)
-            clean()
+        print("Platform HTTP smoke: private default, Status opt-in, legacy links, explicit override, social opt-in, authentication, ownership, incidents and moderation passed.")
+    finally:
+        sql(f"UPDATE status_upgrade_default SET was_published = {'true' if old_default == 't' else 'false'}")
+        clean()
 
 
 if __name__ == "__main__":

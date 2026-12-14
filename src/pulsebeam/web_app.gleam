@@ -13,6 +13,7 @@ import pulsebeam/infrastructure/postgres/connection
 import pulsebeam/web
 import pulsebeam/web/account_routes.{type Config, Config}
 import pulsebeam/web/community_routes
+import pulsebeam/web/status_config
 
 fn config() -> Result(Config, Nil) {
   use base <- result.try(envoy.get("PULSEBEAM_WEB_ORIGIN"))
@@ -31,6 +32,8 @@ fn settings(origin, secure) -> Config {
   Config(
     origin,
     secure,
+    False,
+    envoy.get("PULSEBEAM_STATUS_SOCIAL_ENABLED") == Ok("true"),
     envoy.get("PULSEBEAM_REGISTRATION_OPEN") == Ok("true"),
     string.split(result.unwrap(envoy.get("PULSEBEAM_MANAGED_HOSTS"), ""), ",")
       |> list.map(string.trim)
@@ -45,16 +48,21 @@ pub fn main() -> Nil {
     Ok(config), Ok(url), Ok(port) if port > 0 && port <= 65_535 ->
       case connection.start(process.new_name("pulsebeam_platform"), url) {
         Error(_) -> cli_args.fail("Conexão da plataforma indisponível.")
-        Ok(db) ->
+        Ok(db) -> {
+          let config =
+            Config(..config, status_enabled: status_config.enabled(db))
           case
             web.start_with(
               db,
               host,
               port,
+              config.status_enabled,
               fn(req, database) {
                 case account_routes.handle(req, database, config) {
                   Some(res) -> Some(res)
-                  None -> community_routes.handle(req, database, config)
+                  None if config.status_enabled ->
+                    community_routes.handle(req, database, config)
+                  None -> None
                 }
               },
               web.monthly_health,
@@ -66,6 +74,7 @@ pub fn main() -> Nil {
               process.sleep_forever()
             }
           }
+        }
       }
     _, _, _ ->
       cli_args.fail(

@@ -30,6 +30,8 @@ pub type Config {
   Config(
     origin: String,
     secure: Bool,
+    status_enabled: Bool,
+    social_enabled: Bool,
     registration_open: Bool,
     allowed_hosts: List(String),
   )
@@ -204,13 +206,19 @@ pub fn handle(
 ) -> Option(WebResponse) {
   let path = request.path_segments(req)
   case req.method, path {
+    Get, [] if !config.status_enabled ->
+      Some(case authorization(req, db) {
+        Ok(_) -> redirect("/my")
+        Error(res) -> res
+      })
     Get, ["login"] ->
-      Some(render.html(
+      Some(render.html_for(
+        config.status_enabled,
         200,
         "Entrar",
         "<section class='card form-panel'><p class='eyebrow'>"
           <> icons.svg(icons.Lock)
-          <> "Área privada</p><h1>Entrar</h1><p class='muted'>Acesse seus serviços, favoritos e alertas.</p>"
+          <> "Área privada</p><h1>Entrar</h1><p class='muted'>Acesse seus serviços privados.</p>"
           <> credentials_form("/login", "Entrar")
           <> case config.registration_open {
           True -> "<p><a href='/register'>Criar conta</a></p>"
@@ -219,7 +227,8 @@ pub fn handle(
           <> "</section>",
       ))
     Get, ["register"] if config.registration_open ->
-      Some(render.html(
+      Some(render.html_for(
+        config.status_enabled,
         200,
         "Criar conta",
         "<section class='card form-panel'><p class='eyebrow'>"
@@ -300,9 +309,10 @@ fn account_action(
 ) -> WebResponse {
   let user = accounts.session_user(session)
   case req.method, path {
-    Get, ["my"] -> dashboard(db, session)
+    Get, ["my"] -> dashboard(db, session, config.status_enabled)
     Get, ["my", "new"] ->
-      render.html(
+      render.html_for(
+        config.status_enabled,
         200,
         "Novo serviço privado",
         "<a class='backlink' href='/my'>"
@@ -321,7 +331,8 @@ fn account_action(
       case service.service_id_from_string(raw) {
         Ok(id) ->
           case private_services.find_owned(db, user, id) {
-            Ok(Some(found)) -> own_detail(db, session, found)
+            Ok(Some(found)) ->
+              own_detail(db, session, found, config.status_enabled)
             Ok(None) -> error_response(404, "Serviço não encontrado.")
             Error(_) ->
               error_response(503, "Não foi possível consultar o serviço.")
@@ -353,7 +364,7 @@ fn account_action(
               error_response(400, "Verifique a configuração do serviço.")
           }
       }
-    Post, ["my", "alerts", raw] ->
+    Post, ["my", "alerts", raw] if config.status_enabled ->
       case protected_form(req, config, session) {
         Error(res) -> res
         Ok(_) ->
@@ -407,12 +418,22 @@ fn account_action(
   }
 }
 
-fn dashboard(db: pog.Connection, session: Session) -> WebResponse {
+fn dashboard(
+  db: pog.Connection,
+  session: Session,
+  status_enabled: Bool,
+) -> WebResponse {
   let user = accounts.session_user(session)
   case
     private_services.list_owned(db, user),
-    incidents.favorites(db, user.id),
-    incidents.alerts(db, user.id)
+    case status_enabled {
+      True -> incidents.favorites(db, user.id)
+      False -> Ok([])
+    },
+    case status_enabled {
+      True -> incidents.alerts(db, user.id)
+      False -> Ok([])
+    }
   {
     Ok(services), Ok(favorites), Ok(alerts) -> {
       let owned =
@@ -427,9 +448,9 @@ fn dashboard(db: pog.Connection, session: Session) -> WebResponse {
         |> string.concat
       let follow =
         list.map(favorites, fn(fav) {
-          "<li><a href='/community/"
+          "<li><a href='/status/"
           <> service.service_id_to_string(fav.service_id)
-          <> "'>"
+          <> "/incidents'>"
           <> render.escape(fav.service_name)
           <> icons.svg(icons.ArrowRight)
           <> "</a></li>"
@@ -472,11 +493,13 @@ fn dashboard(db: pog.Connection, session: Session) -> WebResponse {
           <> "</li>"
         })
         |> string.concat
-      let manage = case user.role {
-        accounts.Admin -> "<a class='button' href='/admin'>Administração</a>"
-        accounts.Member -> ""
+      let manage = case status_enabled, user.role {
+        True, accounts.Admin ->
+          "<a class='button' href='/admin'>Administração</a>"
+        _, _ -> ""
       }
-      render.html(
+      render.html_for(
+        status_enabled,
         200,
         "My PulseBeam",
         "<header class='page-intro'><div><p class='eyebrow'>"
@@ -495,24 +518,36 @@ fn dashboard(db: pog.Connection, session: Session) -> WebResponse {
           "Endpoints visíveis só para você.",
         )
           <> list_or_empty(owned, "Nenhum serviço privado cadastrado.")
-          <> "</section><section class='card'>"
-          <> render.section_title(
-          icons.Star,
-          "Favoritos",
-          "Serviços da comunidade que você segue.",
-        )
-          <> list_or_empty(follow, "Você ainda não segue nenhum serviço.")
-          <> "</section></div><section class='card'>"
-          <> render.section_title(
-          icons.Bell,
-          "Alertas",
-          "Indisponibilidades e recuperações recentes.",
-        )
-          <> case inbox {
-          "" -> "<p class='empty'>Nenhum alerta por enquanto.</p>"
-          rows -> "<ul class='alert-list'>" <> rows <> "</ul>"
+          <> "</section>"
+          <> case status_enabled {
+          True ->
+            "<section class='card'>"
+            <> render.section_title(
+              icons.Star,
+              "Favoritos",
+              "Serviços da página Status que você segue.",
+            )
+            <> list_or_empty(follow, "Você ainda não segue nenhum serviço.")
+            <> "</section>"
+          False -> ""
         }
-          <> "</section><div class='button-row'>"
+          <> "</div>"
+          <> case status_enabled {
+          True ->
+            "<section class='card'>"
+            <> render.section_title(
+              icons.Bell,
+              "Alertas",
+              "Indisponibilidades e recuperações recentes.",
+            )
+            <> case inbox {
+              "" -> "<p class='empty'>Nenhum alerta por enquanto.</p>"
+              rows -> "<ul class='alert-list'>" <> rows <> "</ul>"
+            }
+            <> "</section>"
+          False -> ""
+        }
+          <> "<div class='button-row'>"
           <> form_start("/logout", session)
           <> "<button class='button-small'>"
           <> icons.svg(icons.Logout)
@@ -534,6 +569,7 @@ fn own_detail(
   db: pog.Connection,
   session: Session,
   config: Service,
+  status_enabled: Bool,
 ) -> WebResponse {
   let id = service.id(config)
   let at = timestamp.system_time()
@@ -559,7 +595,8 @@ fn own_detail(
     }
     Error(_) -> "<p>Métricas indisponíveis.</p>"
   }
-  render.html(
+  render.html_for(
+    status_enabled,
     200,
     service.name(config),
     "<a class='backlink' href='/my'>"
