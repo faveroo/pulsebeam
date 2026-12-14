@@ -16,6 +16,8 @@ GRANT SELECT, INSERT, UPDATE ON services TO pulsebeam_web;
 GRANT SELECT ON service_checks, incidents TO pulsebeam_web;
 GRANT SELECT ON users TO pulsebeam_web;
 GRANT INSERT (username, password_hash) ON users TO pulsebeam_web;
+-- Row locks used for moderation require UPDATE privilege on some user column.
+GRANT UPDATE (created_at) ON users TO pulsebeam_web;
 GRANT SELECT, INSERT, DELETE ON user_sessions, service_favorites TO pulsebeam_web;
 GRANT SELECT, UPDATE ON incident_alerts TO pulsebeam_web;
 GRANT SELECT, INSERT, UPDATE ON community_comments, community_failure_reports TO pulsebeam_web;
