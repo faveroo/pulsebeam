@@ -1,0 +1,142 @@
+#!/usr/bin/env python3
+"""Smoke test public HTTP routes against an explicitly disposable PostgreSQL DB."""
+
+import json
+import os
+import signal
+import socket
+import subprocess
+import tempfile
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+import uuid
+
+writer = os.environ["PULSEBEAM_DATABASE_URL"]
+reader = os.environ["PULSEBEAM_WEB_DATABASE_URL"]
+if any(urllib.parse.urlsplit(url).path != "/pulsebeam_test" for url in (writer, reader)):
+    raise SystemExit("This test requires an explicitly disposable pulsebeam_test database.")
+if writer == reader:
+    raise SystemExit("The web role must be separate from the fixture writer.")
+
+public_id, private_id, missing_id = (str(uuid.uuid4()) for _ in range(3))
+
+
+def psql(url, sql):
+    return subprocess.run(
+        ["psql", "--dbname", url, "-XAtq", "-v", "ON_ERROR_STOP=1"],
+        input=sql,
+        text=True,
+        capture_output=True,
+    )
+
+
+def run_sql(sql):
+    result = psql(writer, sql)
+    if result.returncode:
+        raise RuntimeError(result.stderr)
+
+
+def request(host, path, expected, method="GET"):
+    req = urllib.request.Request(host + path, method=method)
+    try:
+        response = urllib.request.urlopen(req, timeout=4)
+    except urllib.error.HTTPError as error:
+        response = error
+    with response:
+        assert response.status == expected, (path, response.status, expected)
+        assert response.headers["Cache-Control"] == "no-store", path
+        assert response.headers["X-Content-Type-Options"] == "nosniff", path
+        return response.read().decode("utf-8")
+
+
+def test(host):
+    html_catalog = request(host, "/", 200)
+    assert "&lt;Probe &amp; Co&gt;" in html_catalog and "<Probe & Co>" not in html_catalog
+    assert "private-hidden-web-fixture" not in html_catalog
+
+    catalog = json.loads(request(host, "/api/v1/services", 200))
+    assert public_id in {entry["id"] for entry in catalog["services"]}
+    assert private_id not in {entry["id"] for entry in catalog["services"]}
+
+    api = "/api/v1/services/"
+    html = "/services/"
+    data = json.loads(request(host, api + public_id + "?period=24h", 200))
+    assert data["service"]["id"] == public_id
+    assert data["service"]["last_checked_at"]
+    assert data["total_checks"] == 2, data
+    assert data["average_latency_ms"] == 60.0, data
+    assert [check["latency_ms"] for check in data["history"]] == [80, 40]
+    assert "no-public-url-data" not in json.dumps(data)
+
+    detail = request(host, html + public_id + "?period=7d", 200)
+    assert "<th scope=col>Latency (ms)</th>" in detail
+    assert "no-public-url-data" not in detail
+    for route in (api, html):
+        assert request(host, route + private_id, 404) == request(host, route + missing_id, 404)
+        assert request(host, route + private_id + "?period=invalid", 400) == request(
+            host, route + missing_id + "?period=invalid", 400
+        )
+    request(host, api + public_id + "?period=24h&period=7d", 400)
+    request(host, api + "?page=0", 400)
+    request(host, api + public_id, 405, "POST")
+
+
+def main():
+    if psql(reader, "SELECT url FROM services LIMIT 1;").returncode == 0:
+        raise SystemExit("The web smoke-test role must not have permission to select services.url.")
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+    host = f"http://127.0.0.1:{port}"
+    server = None
+    with tempfile.TemporaryFile(mode="w+") as log:
+        try:
+            run_sql(
+                f"""
+                INSERT INTO services (id,name,url,expected_status,interval_seconds,visibility) VALUES
+                ('{public_id}','<Probe & Co>','https://example.invalid/no-public-url-data',200,60,'community'),
+                ('{private_id}','private-hidden-web-fixture','https://example.invalid/forbidden',200,60,'private');
+                INSERT INTO service_checks (service_id,checked_at,status,http_status,latency_ms) VALUES
+                ('{public_id}',now()-interval '2 minutes','up',200,40),
+                ('{public_id}',now()-interval '1 minute','down',503,80),
+                ('{private_id}',now()-interval '1 minute','up',200,99);
+                """
+            )
+            server = subprocess.Popen(
+                ["gleam", "run", "-m", "pulsebeam/web"],
+                env={**os.environ, "PULSEBEAM_WEB_BIND": "127.0.0.1", "PULSEBEAM_WEB_PORT": str(port)},
+                stdout=log,
+                stderr=log,
+                start_new_session=True,
+            )
+            deadline = time.monotonic() + 40
+            while time.monotonic() < deadline and server.poll() is None:
+                try:
+                    request(host, "/healthz", 200)
+                    break
+                except (OSError, AssertionError):
+                    time.sleep(0.2)
+            else:
+                log.seek(0)
+                raise RuntimeError("Web server did not become healthy: " + log.read())
+            test(host)
+            print("Public HTTP smoke test passed: catalog, bounded history, metrics, ACL and headers.")
+        finally:
+            if server is not None:
+                try:
+                    os.killpg(server.pid, signal.SIGTERM)
+                except ProcessLookupError:
+                    pass
+                server.wait(timeout=10)
+            run_sql(
+                f"""
+                DELETE FROM service_checks WHERE service_id IN ('{public_id}','{private_id}');
+                DELETE FROM services WHERE id IN ('{public_id}','{private_id}');
+                """
+            )
+
+
+if __name__ == "__main__":
+    main()
