@@ -120,6 +120,16 @@ figcaption{color:var(--muted);font-size:.8rem;margin-top:.25rem}
 form{margin:0}
 .form-panel{max-width:38rem;margin-inline:auto}
 .form-panel .card-heading{margin-bottom:1.1rem}
+.form-error{display:flex;align-items:start;gap:.55rem;color:var(--warn);background:var(--warn-bg);border-radius:8px;padding:.7rem .85rem;margin-block:.7rem 1rem}
+.form-error .pb-icon{margin-top:.15em}
+.service-edit-trigger[hidden],.edit-fallback[hidden],[data-edit-close][hidden]{display:none}
+.edit-fallback>div{margin-top:.8rem}
+.edit-actions{margin-top:1rem}
+.service-editor{width:min(36rem,calc(100% - 2rem));max-height:calc(100% - 2rem);overflow:auto;overscroll-behavior:contain;margin:auto;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:var(--radius);padding:clamp(1rem,4vw,1.65rem);box-shadow:0 15px 60px #0005}
+.service-editor[open]{animation:arrive .18s ease-out both}
+.service-editor::backdrop{background:#08131bb3}
+.service-editor button[type=submit]{background:var(--primary);border-color:var(--primary);color:var(--primary-ink)}
+.service-editor button[type=submit]:hover{background:var(--primary-hover);border-color:var(--primary-hover)}
 .field{display:grid;gap:.3rem;font-weight:640;font-size:.88rem;color:var(--ink);margin:0 0 .8rem}
 input:not([type=hidden]):not([type=checkbox]),textarea{font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--edge);border-radius:8px;padding:.55rem .65rem;width:100%;min-width:0;max-width:36rem}
 textarea{min-height:6rem;resize:vertical}
