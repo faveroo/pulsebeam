@@ -46,3 +46,13 @@ jobs:
       - run: gleam format --check
       - run: gleam check
       - run: gleam test
+      - name: Test the triage CLI with a read-only PostgreSQL role
+        env:
+          PULSEBEAM_TRIAGE_DATABASE_URL: postgres://triage_reader:triage_reader@127.0.0.1:5432/pulsebeam_test?sslmode=disable
+        run: |
+          psql "$PULSEBEAM_DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE ROLE triage_reader LOGIN PASSWORD 'triage_reader';
+          GRANT SELECT ON service_checks TO triage_reader;
+          SQL
+          python3 eval/triage/check_gleam_cli.py
+      - run: python3 -m unittest discover -s eval/triage
