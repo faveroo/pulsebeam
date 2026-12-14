@@ -225,8 +225,9 @@ Delivered scope:
 - use monotonic timing for latency;
 - add integration tests for persistence, scheduling, concurrency, and restart recovery.
 
-## v0.3 — Metrics
-- US11 Calculate average latency
+## v0.3 — Metrics — COMPLETED
+- [x] US11 Calculate average latency for 24h, 7d, and 30d.
+- [x] Expose sample counts and uptime alongside average latency in the read-only [metrics CLI](./metrics.md).
 
 ## v0.4 — Health Score
 - US12 Calculate Health Score
