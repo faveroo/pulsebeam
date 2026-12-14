@@ -1,9 +1,11 @@
 
 -module(pulsebeam_http_server_ffi).
 
--export([start/1]).
+-export([start/1, start/2]).
 
-start(Status) ->
+start(Status) -> start(Status, 1).
+
+start(Status, Count) when Count > 0 ->
     case gen_tcp:listen(
         0,
         [binary, {active, false}, {ip, {127, 0, 0, 1}}]
@@ -12,7 +14,7 @@ start(Status) ->
             {ok, Port} = inet:port(Listen),
 
             spawn(fun() ->
-                serve_once(Listen, Status)
+                serve(Listen, Status, Count)
             end),
 
             {ok, Port};
@@ -21,7 +23,8 @@ start(Status) ->
             {error, atom_to_binary(Reason, utf8)}
     end.
 
-serve_once(Listen, Status) ->
+serve(Listen, _, 0) -> gen_tcp:close(Listen);
+serve(Listen, Status, Count) ->
     case gen_tcp:accept(Listen, 2000) of
         {ok, Socket} ->
             case gen_tcp:recv(Socket, 0, 2000) of
@@ -51,10 +54,9 @@ serve_once(Listen, Status) ->
                     ok
             end,
 
-            gen_tcp:close(Socket);
+            gen_tcp:close(Socket),
+            serve(Listen, Status, Count - 1);
 
         _ ->
-            ok
-    end,
-
-    gen_tcp:close(Listen).
+            gen_tcp:close(Listen)
+    end.

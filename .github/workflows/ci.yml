@@ -1,0 +1,48 @@
+name: PulseBeam CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: pulsebeam
+          POSTGRES_PASSWORD: pulsebeam
+          POSTGRES_DB: pulsebeam_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U pulsebeam -d pulsebeam_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PULSEBEAM_DATABASE_URL: postgres://pulsebeam:pulsebeam@127.0.0.1:5432/pulsebeam_test?sslmode=disable
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: erlef/setup-beam@0f75c29430f34bb5af4cce5e3b7f6a8860fca236 # v1
+        with:
+          otp-version: '28.3.2'
+          gleam-version: '1.19.2'
+          rebar3-version: '3.27.0'
+      - name: Migrate isolated test database
+        run: |
+          for migration in db/migrations/*.sql; do
+            psql "$PULSEBEAM_DATABASE_URL" -v ON_ERROR_STOP=1 -f "$migration"
+          done
+      - run: gleam format --check
+      - run: gleam check
+      - run: gleam test

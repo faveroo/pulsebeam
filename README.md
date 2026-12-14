@@ -4,7 +4,7 @@ PulseBeam is an open-source project in progress, built with **Gleam** and the **
 
 The project follows an incremental software engineering approach, with documented requirements, architecture, implementation, tests, and technical decisions.
 
-> **Project status:** Stage 4 / v0.2 — **Persistent Monitoring (in progress)**. PulseBeam can run continuous, scheduled HTTP checks with PostgreSQL history, but process restart supervision, dynamic enable/disable and a web application are not implemented yet.
+> **Project status:** Stage 4 / v0.2, **Persistent Monitoring**. Run one self-hosted monitor with PostgreSQL history, live configuration changes, and recovery of failed service pipelines. The web platform is a later milestone.
 
 ## Product vision
 
@@ -26,7 +26,7 @@ Both experiences are planned; they are not available as web applications yet. Se
 - In-memory check history, including service and time-range queries.
 - Uptime calculations for defined periods.
 
-### PostgreSQL persistence (v0.2 — partially completed)
+### PostgreSQL persistence (v0.2)
 
 - PostgreSQL adapters through [`pog`](https://hexdocs.pm/pog/).
 - `ServiceRepository`: insert, update, lookup by ID, and list persisted services.
@@ -36,7 +36,7 @@ Both experiences are planned; they are not available as web applications yet. Se
 - SQL migrations for `services` and `service_checks`, including constraints and a history index.
 - Domain and PostgreSQL integration tests, with transaction rollbacks for database isolation.
 
-The persistence layer and startup wiring are implemented. On `gleam run`, persisted enabled services are reloaded and their monitoring processes are started. Full restart/recovery semantics and supervision remain future work.
+On `gleam run`, enabled services are reloaded from PostgreSQL and old history stays available. Malformed service records are skipped, with a warning, without hiding healthy configurations.
 
 ### Replaceable HTTP and clock infrastructure (v0.2 — implemented in #18)
 
@@ -54,17 +54,13 @@ The persistence layer and startup wiring are implemented. On `gleam run`, persis
 - The scheduler honors `interval_seconds` and skips ticks while a previous check is still awaiting persistence, so slow checks do not build an unbounded per-service queue.
 - The pipeline writes results to PostgreSQL, and the application receives persistence outcomes.
 - Graceful runtime shutdown uses ordered downstream barriers from scheduler to consumer to persister, allowing in-flight work to finish before shutdown.
-- The application monitors component process exits and logs an alert on unexpected termination. **Detection is not automatic restart**: a crashed component can interrupt that service until the application is restarted.
-- The running application reads the enabled state at startup; applying later changes dynamically and robust recovery are still planned.
+- The application reconciles persisted configuration every five seconds after the previous refresh. Enable, disable and check-setting changes do not require a restart.
+- When a component exits, the next refresh retires the dead pipeline and restarts that service without restarting other monitors. A failed database read does not stop healthy monitors.
+- GitHub Actions runs formatting, compilation, and the full suite with a dedicated PostgreSQL service.
 
 ## What's next
 
-The remaining v0.2 work includes:
-
-- Supervising/restarting failed monitoring processes and handling recovery of incomplete checks.
-- Applying service enable/disable changes to already-running monitors.
-- Strengthening restart recovery, isolated integration tests and graceful application-level termination.
-- Improving connection-pool lifecycle management and automated integration-test setup.
+v0.3 adds metrics and average latency. This release runs **one monitor instance per database**; it has no leader election, durable queue for interrupted checks or application-wide graceful shutdown. Only trusted operators should register URLs: checks originate from the monitor's network, including access to reachable internal endpoints.
 
 A public web UI, private user accounts, dashboards, alerts, and community interactions belong to later milestones.
 
@@ -113,9 +109,8 @@ The source directory is mounted at `/workspace`, so edits are visible without
 rebuilding the container. On first startup, both `pulsebeam` and
 `pulsebeam_test` are created and migrated.
 
-**Current limitation:** BEAM process failures are logged but not automatically
-restarted. Dynamic changes to a Service's enabled state require a new runtime
-startup, and Ctrl+C does not perform an application-wide graceful shutdown.
+An empty database starts no checks. To register a demo endpoint or disable it
+while PulseBeam is running, see [Register and manage a service](docs/development.md#register-and-manage-a-service).
 
 See [Local Development](docs/development.md#docker-development-environment-recommended)
 for detailed setup, migration and database lifecycle instructions.
@@ -215,7 +210,9 @@ src/pulsebeam/
 │   ├── check_persister.gleam
 │   ├── completion_relay.gleam
 │   ├── runtime.gleam
-│   └── bootstrap.gleam
+│   ├── bootstrap.gleam
+│   ├── controller.gleam
+│   └── reconciler.gleam
 ├── repository/
 │   ├── persistence_error.gleam
 │   ├── service_repository.gleam
@@ -233,7 +230,7 @@ src/pulsebeam/
 
 Domain types do not depend on PostgreSQL or SQL. The PostgreSQL adapters translate between database rows and domain values and map storage failures into PulseBeam persistence errors.
 
-HTTP transport and clock access are implemented in infrastructure adapters. Automatic scheduling, enabled-service startup and ordered pipeline drain are implemented in the monitoring modules. Process exit detection is implemented, but automatic supervision/restarts and complete crash/restart recovery are not.
+HTTP transport and clock access are implemented in infrastructure adapters. The controller reconciles the desired configuration with active pipelines and retires failed workers before retrying a service. Committed checks survive restarts; work interrupted before commit is not replayed.
 
 For design details, see [Architecture](docs/architecture.md), [Persistence Architecture](docs/persistence.md), and [ADR-0003](docs/adr/0003-postgresql-persistence.md).
 
@@ -242,7 +239,7 @@ For design details, see [Architecture](docs/architecture.md), [Persistence Archi
 | Milestone | Focus | Status |
 | --- | --- | --- |
 | v0.1 | Monitoring core: checks, in-memory history, uptime | Completed |
-| v0.2 | Persistent monitoring, scheduling, BEAM concurrency | In progress |
+| v0.2 | Persistent monitoring, scheduling, BEAM concurrency | Completed |
 | v0.3 | Metrics and average latency | Planned |
 | v0.4 | Health Score | Planned |
 | v0.5 | Web platform and API | Planned |
