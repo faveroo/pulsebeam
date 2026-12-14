@@ -113,7 +113,7 @@ def main():
         alice.call(community + "/report", 429, {"csrf": acsrf})
         thread = anon.call(community, 200)
         assert "&lt;script&gt;text&lt;/script&gt;" in thread and "<script>text</script>" not in thread
-        assert "1 nas últimas 24h" in thread
+        assert "1 nas últimas 24h" in re.sub(r"<[^>]+>", "", thread)
 
         sql(f"""
             INSERT INTO service_checks (service_id,checked_at,status,http_status,latency_ms) VALUES
@@ -137,7 +137,7 @@ def main():
         admin.call("/admin/hide/comment/" + comment_id, 303, {"csrf": admin_csrf})
         admin.call("/admin/hide/report/" + report_id, 303, {"csrf": admin_csrf})
         visible = anon.call(community, 200)
-        assert "script" not in visible and "0 nas últimas 24h" in visible
+        assert "script" not in visible and "0 nas últimas 24h" in re.sub(r"<[^>]+>", "", visible)
         assert sql(f"SELECT count(*) FROM service_checks WHERE service_id='{public_id}';") == "3"
         admin.call("/admin/services/" + public_id + "/disable", 303, {"csrf": admin_csrf})
         admin.call("/admin/services/" + public_id + "/archive", 303, {"csrf": admin_csrf})
