@@ -56,6 +56,10 @@ def main():
                 r = c.getresponse()
                 body = r.read().decode()
                 assert r.status == status, (path, status, r.status, body)
+                if path == "/login" and form is None:
+                    # With no-referrer, real browsers send Origin: null on
+                    # a form POST; the exact same-origin guard then fails.
+                    assert r.getheader("Referrer-Policy") == "same-origin"
                 cookie = r.getheader("Set-Cookie")
                 if cookie:
                     assert "HttpOnly" in cookie and "SameSite=Lax" in cookie, cookie
@@ -70,6 +74,7 @@ def main():
     def exercise():
         anon, alice, bob, admin = (Client() for _ in range(4))
         anon.call("/my", 303)
+        anon.call("/login", 200)
         password = "Fixture pass 42!"
         for username in names:
             anon.call("/register", 303, dict(username=username, password=password))
