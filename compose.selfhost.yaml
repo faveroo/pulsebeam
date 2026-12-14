@@ -1,4 +1,4 @@
-name: pulsebeam
+name: pulsebeam-selfhost
 services:
   postgres:
     image: postgres:17-alpine
