@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
 """Smoke test public HTTP routes against an explicitly disposable PostgreSQL DB."""
 
+import base64
+import hashlib
 import json
 import os
+import re
 import signal
 import socket
 import subprocess
@@ -48,7 +51,17 @@ def request(host, path, expected, method="GET"):
         assert response.status == expected, (path, response.status, expected)
         assert response.headers["Cache-Control"] == "no-store", path
         assert response.headers["X-Content-Type-Options"] == "nosniff", path
-        return response.read().decode("utf-8")
+        body = response.read().decode("utf-8")
+        policy = response.headers["Content-Security-Policy"]
+        if response.headers.get_content_type() == "text/html":
+            script, = re.findall(r"<script>(.*?)</script>", body, flags=re.S)
+            digest = base64.b64encode(hashlib.sha256(script.encode()).digest()).decode()
+            directives = {part.strip() for part in policy.split(";")}
+            assert f"script-src 'sha256-{digest}'" in directives
+            assert len([d for d in directives if d.startswith("script-src")]) == 1
+        else:
+            assert "script-src" not in policy
+        return body
 
 
 def test(host):
@@ -58,6 +71,20 @@ def test(host):
     assert "class='service-card'" in html_catalog
     assert "class='pb-icon' aria-hidden='true'" in html_catalog
     assert "prefers-reduced-motion:reduce" in html_catalog
+    assert "prefers-color-scheme:dark" in html_catalog
+    assert "<label for='theme-control'>Theme</label>" in html_catalog
+    for state, label, drawing in (
+        ("up", "Up", "M12 20V4"),
+        ("down", "Down", "M12 4v16"),
+        ("paused", "Paused", "M9 5v14m6-14v14"),
+        ("no-data", "No data", "M8 12h8"),
+    ):
+        badge = re.search(
+            rf"<span class='status status-{state}'>(<svg[^>]*>.*?</svg>)"
+            rf"<span>{label}</span></span>",
+            html_catalog,
+        )
+        assert badge and drawing in badge[1] and "aria-hidden='true'" in badge[1], state
 
     catalog = json.loads(request(host, "/api/v1/services", 200))
     assert public_id in {entry["id"] for entry in catalog["services"]}

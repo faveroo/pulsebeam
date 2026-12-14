@@ -6,6 +6,7 @@ import gleam/string
 import mist.{type ResponseData}
 import pulsebeam/web/icons
 import pulsebeam/web/styles
+import pulsebeam/web/theme
 
 pub fn escape(value: String) -> String {
   value
@@ -29,7 +30,11 @@ pub fn send(
   |> response.set_header("x-frame-options", "DENY")
   |> response.set_header(
     "content-security-policy",
-    "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
+    "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
+      <> case content_type {
+      "text/html; charset=utf-8" -> theme.csp_directive
+      _ -> ""
+    },
   )
   |> response.set_body(mist.Bytes(bytes_tree.from_string(body)))
 }
@@ -46,10 +51,14 @@ pub fn html(
       <> escape(title)
       <> " · Pulsebeam</title><style>"
       <> styles.css
-      <> "</style></head><body><a class='skip-link' href='#content'>Pular para o conteúdo</a><header class='site-header'>"
+      <> "</style>"
+      <> theme.head_script
+      <> "</head><body><a class='skip-link' href='#content'>Pular para o conteúdo</a><header class='site-header'>"
       <> "<nav class='site-nav shell' aria-label='Main navigation'><a class='brand' href='/'><span class='brand-mark'>"
       <> icons.svg(icons.Pulse)
-      <> "</span>Pulsebeam</a><div class='site-links'><a href='/services'>"
+      <> "</span>Pulsebeam</a>"
+      <> theme.control
+      <> "<div class='site-links'><a href='/services'>"
       <> icons.svg(icons.Grid)
       <> "Community</a>"
       <> case envoy.get("PULSEBEAM_WEB_ORIGIN") {
@@ -63,13 +72,19 @@ pub fn html(
 }
 
 pub fn status_badge(state: String) -> String {
-  let #(style, label) = case state {
-    "up" | "UP" -> #("status-up", "Up")
-    "down" | "DOWN" -> #("status-down", "Down")
-    "paused" -> #("status-paused", "Paused")
-    _ -> #("", "No data")
+  let #(style, label, icon) = case state {
+    "up" | "UP" -> #("status-up", "Up", icons.ArrowUp)
+    "down" | "DOWN" -> #("status-down", "Down", icons.ArrowDown)
+    "paused" -> #("status-paused", "Paused", icons.Pause)
+    _ -> #("status-no-data", "No data", icons.CircleMinus)
   }
-  "<span class='status " <> style <> "'>" <> label <> "</span>"
+  "<span class='status "
+  <> style
+  <> "'>"
+  <> icons.svg(icon)
+  <> "<span>"
+  <> label
+  <> "</span></span>"
 }
 
 pub fn section_title(
