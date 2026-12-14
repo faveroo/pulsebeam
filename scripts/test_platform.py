@@ -74,15 +74,32 @@ def main():
     def csrf(page):
         return re.search(r"name='csrf' value='([a-zA-Z0-9_-]+)'", page)[1]
 
+    def verify_credentials_error(page, action, username_html, password, message):
+        assert f"<form method='post' action='/{action}'" in page
+        assert "role='alert' id='credentials-error'" in page and message in page
+        assert f"name='username' autocomplete='username' maxlength='32' value='{username_html}'" in page
+        assert password not in page
+        password_tag = re.search(r"<input[^>]+type='password'[^>]*>", page)[0]
+        assert " value=" not in password_tag
+
     def exercise():
         anon, alice, bob, admin = (Client() for _ in range(4))
         anon.call("/my", 303)
         anon.call("/login", 200)
         password = "Fixture pass 42!"
+        invalid_password = "never-echo-42!"
+        escaped_username = "&lt;x&gt;&amp;&#39;"
+        rejected = anon.call("/register", 400, {"username": "<x>&'", "password": invalid_password})
+        verify_credentials_error(rejected, "register", escaped_username, invalid_password, "3 a 32")
+        rejected = anon.call("/login", 401, {"username": names[0], "password": invalid_password})
+        verify_credentials_error(rejected, "login", names[0], invalid_password, "Usuário ou senha inválidos.")
         for username in names:
             anon.call("/register", 303, dict(username=username, password=password))
         sql(f"UPDATE users SET role='admin' WHERE username='{names[2]}';")
-        anon.call("/login", 403, dict(username=names[0], password=password), own_origin=False)
+        blocked = anon.call("/login", 403, dict(username=names[0], password=password), own_origin=False)
+        assert "Abrir formulário no endereço correto" in blocked
+        assert f"href='{origin}/login'" in blocked
+        assert names[0] not in blocked and password not in blocked
         for browser, username in zip((alice, bob, admin), names):
             browser.call("/login", 303, dict(username=username, password=password))
         assert names[0] in alice.call("/my", 200)
@@ -94,7 +111,16 @@ def main():
         alice.call("/my/new", 303, {**config, "csrf": acsrf})
         private_id = sql(f"SELECT id FROM services WHERE name='Private {prefix}';")
         private = "/my/" + private_id
-        assert config["url"] in alice.call(private, 200)
+        editor = alice.call(private, 200)
+        assert config["url"] in editor and "aria-haspopup='dialog'" in editor
+        assert "<dialog" in editor and "data-edit-fallback" in editor
+        invalid_edit = alice.call(private, 400, {**config, "csrf": acsrf, "interval": "invalid"})
+        assert "open data-edit-error" in invalid_edit and "service-edit-error" in invalid_edit
+        invalid_host = alice.call(private, 400, {**config, "csrf": acsrf, "url": "https://127.0.0.1/"})
+        assert "open data-edit-error" in invalid_host and "https://127.0.0.1/" not in invalid_host
+        assert config["url"] in invalid_host
+        alice.call(private, 303, {**config, "csrf": acsrf, "interval": "90"}, location=private)
+        assert "name='interval' value='90'" in alice.call(private, 200)
         bob.call(private, 404)
         bob.call(private, 404, {**config, "csrf": bcsrf})
         anon.call("/api/v1/services/" + private_id, 404)

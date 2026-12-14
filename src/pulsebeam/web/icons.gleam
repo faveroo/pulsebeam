@@ -11,6 +11,7 @@ pub type Icon {
   Pause
   CircleMinus
   Plus
+  Edit
   Gauge
   Clock
   Activity
@@ -38,6 +39,7 @@ pub fn svg(icon: Icon) -> String {
     ArrowDown -> "<path d='M12 4v16m-6-6 6 6 6-6'/>"
     Pause -> "<path d='M9 5v14m6-14v14' stroke-width='2.75'/>"
     CircleMinus -> "<circle cx='12' cy='12' r='9'/><path d='M8 12h8'/>"
+    Edit -> "<path d='m15 6 3 3M5 15l-1 5 5-1L20 8a2.1 2.1 0 0 0-4-4L5 15z'/>"
     Plus -> "<path d='M12 5v14M5 12h14'/>"
     Gauge -> "<path d='M4 19a9 9 0 1 1 16 0H4zm8-2 4-5m-10 3h1m10 0h1'/>"
     Clock -> "<circle cx='12' cy='12' r='9'/><path d='M12 7v5l3 2'/>"
