@@ -4,6 +4,8 @@ import gleam/http/response.{type Response}
 import gleam/json
 import gleam/string
 import mist.{type ResponseData}
+import pulsebeam/web/icons
+import pulsebeam/web/styles
 
 pub fn escape(value: String) -> String {
   value
@@ -43,21 +45,47 @@ pub fn html(
     "<!doctype html><html lang=pt-BR><head><meta charset=utf-8><meta name=viewport content=\"width=device-width,initial-scale=1\"><title>"
       <> escape(title)
       <> " · Pulsebeam</title><style>"
-      <> css
-      <> "</style></head><body><header><nav aria-label=\"Main navigation\"><a href=\"/\">Pulsebeam</a><a href=\"/services\">Community</a>"
+      <> styles.css
+      <> "</style></head><body><a class='skip-link' href='#content'>Pular para o conteúdo</a><header class='site-header'>"
+      <> "<nav class='site-nav shell' aria-label='Main navigation'><a class='brand' href='/'><span class='brand-mark'>"
+      <> icons.svg(icons.Pulse)
+      <> "</span>Pulsebeam</a><div class='site-links'><a href='/services'>"
+      <> icons.svg(icons.Grid)
+      <> "Community</a>"
       <> case envoy.get("PULSEBEAM_WEB_ORIGIN") {
-      Ok(_) -> "<a href='/my'>My PulseBeam</a>"
+      Ok(_) -> "<a href='/my'>" <> icons.svg(icons.Lock) <> "My PulseBeam</a>"
       Error(_) -> ""
     }
-      <> "</nav></header><main>"
+      <> "</div></nav></header><main class='main-shell shell' id='content' tabindex='-1'>"
       <> content
-      <> "</main><footer>Pulsebeam · service observations</footer></body></html>",
+      <> "</main><footer class='site-footer'><div class='shell'>Pulsebeam · Service monitoring</div></footer></body></html>",
   )
+}
+
+pub fn status_badge(state: String) -> String {
+  let #(style, label) = case state {
+    "up" | "UP" -> #("status-up", "Up")
+    "down" | "DOWN" -> #("status-down", "Down")
+    "paused" -> #("status-paused", "Paused")
+    _ -> #("", "No data")
+  }
+  "<span class='status " <> style <> "'>" <> label <> "</span>"
+}
+
+pub fn section_title(
+  icon: icons.Icon,
+  title: String,
+  subtitle: String,
+) -> String {
+  "<div class='card-heading'><span class='icon-tile'>"
+  <> icons.svg(icon)
+  <> "</span><div><h2>"
+  <> escape(title)
+  <> "</h2><p>"
+  <> escape(subtitle)
+  <> "</p></div></div>"
 }
 
 pub fn json_response(status: Int, value: json.Json) -> Response(ResponseData) {
   send(status, "application/json; charset=utf-8", json.to_string(value))
 }
-
-const css =
-  "body{margin:0;color:#182931;background:#f7f9fa;font:1rem/1.5 system-ui,sans-serif}header{background:#102a35;color:#fff}nav,main,footer{max-width:60rem;margin:auto;padding:1rem}nav{display:flex;gap:1.25rem}nav a{color:#fff;text-decoration:none}a{color:#095b74}a:focus-visible{outline:3px solid #ba5700;outline-offset:3px}h1{line-height:1.1;font-size:clamp(2rem,5vw,3rem)}li+li{margin-top:.6rem}section{background:#fff;border:1px solid #c7d2d8;border-radius:.6rem;padding:1rem;margin:1rem 0;overflow:auto}table{width:100%;border-collapse:collapse}caption{text-align:left;font-weight:600;padding:.5rem 0}th,td{padding:.5rem .6rem;text-align:left;border-bottom:1px solid #d9e0e4;white-space:nowrap}dt{font-weight:600}dd{margin:0 0 .55rem}small{color:#435b67}footer{color:#435b67}"

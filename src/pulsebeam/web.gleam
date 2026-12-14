@@ -25,6 +25,7 @@ import pulsebeam/infrastructure/postgres/public_services.{
 import pulsebeam/repository/persistence_error.{NotFound}
 import pulsebeam/service
 import pulsebeam/uptime.{Last24Hours, Last30Days, Last7Days}
+import pulsebeam/web/icons
 import pulsebeam/web/render
 
 pub type Extension =
@@ -259,39 +260,77 @@ fn catalog_json(catalog: Page, page: Int) {
 fn catalog_html(catalog: Page, page: Int) {
   let rows =
     list.map(catalog.services, fn(entry) {
-      "<li><a href='/services/"
+      let last = case entry.last_checked_at {
+        Some(at) -> "Checked " <> friendly_utc(at) <> " UTC"
+        None -> "No observations yet"
+      }
+      "<li><a class='service-card' href='/services/"
       <> render.escape(entry.id)
       <> "'>"
+      <> "<span class='icon-tile'>"
+      <> icons.svg(icons.Server)
+      <> "</span>"
+      <> "<span><span class='service-name'>"
       <> render.escape(entry.name)
-      <> "</a> · <small>"
-      <> status(entry)
-      <> "</small></li>"
+      <> "</span><small>"
+      <> last
+      <> "</small></span>"
+      <> "<span class='service-aside'>"
+      <> render.status_badge(status(entry))
+      <> icons.svg(icons.ArrowRight)
+      <> "</span></a></li>"
     })
-    |> string.join("")
+    |> string.concat
+
   let previous = case page > 1 {
     True ->
-      "<a rel=prev href='?page="
+      "<a class='button' rel='prev' href='?page="
       <> int.to_string(page - 1)
-      <> "'>Previous page</a> "
+      <> "'>"
+      <> icons.svg(icons.ArrowLeft)
+      <> "Previous page</a>"
     False -> ""
   }
   let next = case catalog.more {
     True ->
-      "<a rel=next href='?page=" <> int.to_string(page + 1) <> "'>Next page</a>"
+      "<a class='button' rel='next' href='?page="
+      <> int.to_string(page + 1)
+      <> "'>Next page"
+      <> icons.svg(icons.ArrowRight)
+      <> "</a>"
     False -> ""
   }
   let listing = case catalog.services {
-    [] -> "<p>No public services on this page.</p>"
-    _ -> "<ul>" <> rows <> "</ul>"
+    [] ->
+      "<section class='card'><p class='empty'>No public services on this page.</p></section>"
+    _ -> "<ul class='card-grid'>" <> rows <> "</ul>"
   }
+  let summaries =
+    list.map(["up", "down", "paused", "unknown"], fn(state) {
+      let total =
+        list.count(catalog.services, fn(service) { status(service) == state })
+      "<div>"
+      <> render.status_badge(state)
+      <> "<strong>"
+      <> int.to_string(total)
+      <> "</strong></div>"
+    })
+    |> string.concat
   render.html(
     200,
     "Community",
-    "<h1>Community status</h1><p>Public, operator-approved services.</p><section>"
+    "<header class='page-intro'><div><p class='eyebrow'>"
+      <> icons.svg(icons.Grid)
+      <> "Public monitoring</p>"
+      <> "<h1>Community status</h1><p class='lead'>Availability and response times for operator-approved services.</p></div></header>"
+      <> "<h2 id='catalog-title'>Services on this page</h2><div class='catalog-summary' aria-labelledby='catalog-title'>"
+      <> summaries
+      <> "</div>"
       <> listing
+      <> "<nav class='pager' aria-label='Catalogue pages'>"
       <> previous
       <> next
-      <> "</section>",
+      <> "</nav>",
   )
 }
 
@@ -360,31 +399,62 @@ fn number(value: Option(Int)) -> String {
   }
 }
 
+fn friendly_utc(at: Timestamp) -> String {
+  string.slice(utc(at), 0, 19) |> string.replace("T", " ")
+}
+
 fn observation_html(check: Check) -> String {
-  "<tr><td>"
+  "<tr><td><time datetime='"
   <> render.escape(utc(check.checked_at))
-  <> "</td><td>"
-  <> render.escape(check.status)
-  <> "</td><td>"
+  <> "'>"
+  <> render.escape(friendly_utc(check.checked_at))
+  <> "</time></td><td>"
+  <> render.status_badge(check.status)
+  <> "</td><td class='num'>"
   <> number(check.http_status)
-  <> "</td><td>"
+  <> "</td><td class='num'>"
   <> number(check.latency_ms)
   <> "</td></tr>"
 }
 
+fn metric_card(
+  icon: icons.Icon,
+  label: String,
+  value: String,
+  foot: String,
+) -> String {
+  "<div class='card metric-card'><span class='metric-label'>"
+  <> icons.svg(icon)
+  <> render.escape(label)
+  <> "</span><strong class='metric-value'>"
+  <> render.escape(value)
+  <> "</strong><p class='metric-foot'>"
+  <> render.escape(foot)
+  <> "</p></div>"
+}
+
+fn period_link(value: String, current: String) -> String {
+  let attr = case value == current {
+    True -> " aria-current='page'"
+    False -> ""
+  }
+  "<a href='?period=" <> value <> "'" <> attr <> ">" <> value <> "</a>"
+}
+
 fn detail_html(report: Detail, period: String) {
-  let name = render.escape(report.service.name)
   let last_checked = case report.service.last_checked_at {
     Some(at) ->
-      " <small>(last checked " <> render.escape(utc(at)) <> ")</small>"
-    None -> ""
+      "<small>Last checked "
+      <> render.escape(friendly_utc(at))
+      <> " UTC</small>"
+    None -> "<small>No observations yet</small>"
   }
   let history = case report.recent {
-    [] -> "<p>No stored observations in this period.</p>"
+    [] -> "<p class='empty'>No stored observations in this period.</p>"
     _ ->
-      "<table><caption>Latest observations in the selected period (up to 100)</caption><thead><tr><th scope=col>Checked at (UTC)</th><th scope=col>Status</th><th scope=col>HTTP</th><th scope=col>Latency (ms)</th></tr></thead><tbody>"
+      "<div class='table-wrap' tabindex='0' role='region' aria-label='Recent checks'><table><caption>Latest checks in this period (up to 100)</caption><thead><tr><th scope=col>Checked at (UTC)</th><th scope=col>Status</th><th scope=col>HTTP</th><th scope=col>Latency (ms)</th></tr></thead><tbody>"
       <> string.join(list.map(report.recent, observation_html), "")
-      <> "</tbody></table>"
+      <> "</tbody></table></div>"
   }
   let health = case report.health {
     [] -> ""
@@ -393,50 +463,80 @@ fn detail_html(report: Detail, period: String) {
         list.map(points, fn(point) {
           "<tr><th scope=row>"
           <> render.escape(point.month)
-          <> "</th><td>"
+          <> "</th><td class='num'>"
           <> units(point.score, "")
           <> "</td></tr>"
         })
         |> string.join("")
-      "<section>"
+      "<section class='card'>"
+      <> render.section_title(
+        icons.Activity,
+        "Health Score",
+        "Completed calendar months",
+      )
       <> health_chart(points)
-      <> "<table><caption>Monthly Health Score</caption><thead><tr><th scope=col>Month</th><th scope=col>Score</th></tr></thead><tbody>"
+      <> "<table><caption>Monthly values</caption><thead><tr><th scope=col>Month</th><th scope=col>Score</th></tr></thead><tbody>"
       <> rows
       <> "</tbody></table></section>"
     }
   }
+  let community = case envoy.get("PULSEBEAM_WEB_ORIGIN") {
+    Ok(_) ->
+      "<p><a class='button' href='/community/"
+      <> render.escape(report.service.id)
+      <> "'>"
+      <> icons.svg(icons.Message)
+      <> "Incidentes e comunidade</a></p>"
+    Error(_) -> ""
+  }
   render.html(
     200,
     report.service.name,
-    "<h1>"
-      <> name
-      <> "</h1><p>Latest state: <strong>"
-      <> status(report.service)
-      <> "</strong>"
+    "<a class='backlink' href='/services'>"
+      <> icons.svg(icons.ArrowLeft)
+      <> "Community catalog</a>"
+      <> "<header class='page-intro'><div><p class='eyebrow'>"
+      <> icons.svg(icons.Server)
+      <> "Service overview</p><h1>"
+      <> render.escape(report.service.name)
+      <> "</h1><div class='service-meta'>"
+      <> render.status_badge(status(report.service))
       <> last_checked
-      <> "</p>"
-      <> "<p>Period: <a href='?period=24h'>24h</a> · <a href='?period=7d'>7d</a> · <a href='?period=30d'>30d</a></p>"
-      <> "<section><h2>Metrics · "
-      <> period
-      <> "</h2><dl><dt>Uptime</dt><dd>"
-      <> units(uptime_value(report), "%")
-      <> "</dd><dt>Average latency</dt><dd>"
-      <> units(report.metrics.average_latency_ms, " ms")
-      <> " ("
-      <> int.to_string(report.metrics.latency_samples)
-      <> " samples)</dd><dt>Total checks</dt><dd>"
-      <> int.to_string(report.metrics.total_checks)
-      <> "</dd></dl></section><section><h2>History</h2>"
+      <> "</div></div><nav class='segmented' aria-label='Metrics period'>"
+      <> period_link("24h", period)
+      <> period_link("7d", period)
+      <> period_link("30d", period)
+      <> "</nav></header>"
+      <> "<div class='metric-grid' aria-label='Service metrics'>"
+      <> metric_card(
+      icons.Pulse,
+      "Uptime",
+      units(uptime_value(report), "%"),
+      "Share of checks marked up",
+    )
+      <> metric_card(
+      icons.Gauge,
+      "Average latency",
+      units(report.metrics.average_latency_ms, " ms"),
+      int.to_string(report.metrics.latency_samples) <> " measured responses",
+    )
+      <> metric_card(
+      icons.Clock,
+      "Total checks",
+      int.to_string(report.metrics.total_checks),
+      "In the selected period",
+    )
+      <> "</div><div class='detail-columns'><section class='card'>"
+      <> render.section_title(
+      icons.Clock,
+      "Recent history",
+      "Technical monitoring observations",
+    )
       <> history
       <> "</section>"
       <> health
-      <> case envoy.get("PULSEBEAM_WEB_ORIGIN") {
-      Ok(_) ->
-        "<p><a href='/community/"
-        <> render.escape(report.service.id)
-        <> "'>Incidentes e comunidade</a></p>"
-      Error(_) -> ""
-    },
+      <> "</div>"
+      <> community,
   )
 }
 
@@ -449,13 +549,13 @@ fn health_chart(points: List(public_services.HealthPoint)) -> String {
       let bar = case point.score {
         Some(score) -> {
           let height = score |> float.round |> int.clamp(0, 100)
-          "<rect x='"
+          "<rect class='health-bar' x='"
           <> int.to_string(x)
           <> "' y='"
           <> int.to_string(108 - height)
           <> "' width='40' height='"
           <> int.to_string(height)
-          <> "' fill='#095b74'><title>"
+          <> "' fill='#087b6d'><title>"
           <> label
           <> ": "
           <> float.to_string(score)
@@ -475,7 +575,7 @@ fn health_chart(points: List(public_services.HealthPoint)) -> String {
     })
     |> string.concat
   let width = int.to_string(12 + list.length(points) * 64)
-  "<figure><svg role='img' aria-label='Monthly Health Score, 0 to 100' width='100%' viewBox='0 0 "
+  "<figure><svg role='img' aria-label='Monthly Health Score, 0 to 100' class='health-chart' width='100%' viewBox='0 0 "
   <> width
   <> " 140'><path d='M0 108H"
   <> width

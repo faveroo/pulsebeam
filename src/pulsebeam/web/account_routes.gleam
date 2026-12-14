@@ -23,6 +23,7 @@ import pulsebeam/infrastructure/postgres/service_check_repository as check_repos
 import pulsebeam/service.{type Service}
 import pulsebeam/service_check
 import pulsebeam/uptime
+import pulsebeam/web/icons
 import pulsebeam/web/render
 
 pub type Config {
@@ -155,13 +156,13 @@ pub fn button_form(path: String, session: Session, text: String) -> String {
 }
 
 pub fn input(name: String, label: String, value: String) -> String {
-  "<label>"
+  "<label class='field'>"
   <> render.escape(label)
   <> " <input required name='"
   <> render.escape(name)
   <> "' value='"
   <> render.escape(value)
-  <> "'></label><br>"
+  <> "'></label>"
 }
 
 pub fn settings(form: Form) -> Result(Settings, Nil) {
@@ -207,17 +208,25 @@ pub fn handle(
       Some(render.html(
         200,
         "Entrar",
-        credentials_form("/login", "Entrar")
+        "<section class='card form-panel'><p class='eyebrow'>"
+          <> icons.svg(icons.Lock)
+          <> "Área privada</p><h1>Entrar</h1><p class='muted'>Acesse seus serviços, favoritos e alertas.</p>"
+          <> credentials_form("/login", "Entrar")
           <> case config.registration_open {
           True -> "<p><a href='/register'>Criar conta</a></p>"
           False -> ""
-        },
+        }
+          <> "</section>",
       ))
     Get, ["register"] if config.registration_open ->
       Some(render.html(
         200,
         "Criar conta",
-        credentials_form("/register", "Criar conta"),
+        "<section class='card form-panel'><p class='eyebrow'>"
+          <> icons.svg(icons.User)
+          <> "My PulseBeam</p><h1>Criar conta</h1>"
+          <> credentials_form("/register", "Criar conta")
+          <> "</section>",
       ))
     Post, ["login"] ->
       Some(case read_form(req, config) {
@@ -271,13 +280,13 @@ pub fn handle(
 fn credentials_form(path: String, text: String) -> String {
   "<form method='post' action='"
   <> path
-  <> "'><label>Usuário <input required name='username' autocomplete='username' maxlength='32'></label><br>"
-  <> "<label>Senha <input required type='password' name='password' autocomplete='"
+  <> "'><label class='field'>Usuário <input required name='username' autocomplete='username' maxlength='32'></label>"
+  <> "<label class='field'>Senha <input required type='password' name='password' autocomplete='"
   <> case path {
     "/register" -> "new-password"
     _ -> "current-password"
   }
-  <> "'></label><br><button>"
+  <> "'></label><button type='submit'>"
   <> text
   <> "</button></form>"
 }
@@ -296,9 +305,17 @@ fn account_action(
       render.html(
         200,
         "Novo serviço privado",
-        form_start("/my/new", session)
+        "<a class='backlink' href='/my'>"
+          <> icons.svg(icons.ArrowLeft)
+          <> "My PulseBeam</a><section class='card form-panel'>"
+          <> render.section_title(
+          icons.Plus,
+          "Novo serviço privado",
+          "Somente você poderá ver o histórico.",
+        )
+          <> form_start("/my/new", session)
           <> settings_inputs("", "", 200, 60, True)
-          <> "<button>Criar</button></form>",
+          <> "<button type='submit'>Criar</button></form></section>",
       )
     Get, ["my", raw] ->
       case service.service_id_from_string(raw) {
@@ -404,6 +421,7 @@ fn dashboard(db: pog.Connection, session: Session) -> WebResponse {
           <> service.service_id_to_string(service.id(found))
           <> "'>"
           <> render.escape(service.name(found))
+          <> icons.svg(icons.ArrowRight)
           <> "</a></li>"
         })
         |> string.concat
@@ -413,56 +431,102 @@ fn dashboard(db: pog.Connection, session: Session) -> WebResponse {
           <> service.service_id_to_string(fav.service_id)
           <> "'>"
           <> render.escape(fav.service_name)
+          <> icons.svg(icons.ArrowRight)
           <> "</a></li>"
         })
         |> string.concat
       let inbox =
         list.map(alerts, fn(alert) {
-          let state = case alert.phase {
-            incidents.BecameUnavailable -> "ficou indisponível"
-            incidents.Recovered -> "voltou a responder"
+          let #(style, icon, state) = case alert.phase {
+            incidents.BecameUnavailable -> #(
+              "failed",
+              icons.Alert,
+              "ficou indisponível",
+            )
+            incidents.Recovered -> #(
+              "recovered",
+              icons.Check,
+              "voltou a responder",
+            )
           }
           let mark = case alert.read_at {
             None ->
-              button_form(
-                "/my/alerts/" <> int.to_string(alert.id),
-                session,
-                "Marcar como lido",
-              )
-            Some(_) -> ""
+              form_start("/my/alerts/" <> int.to_string(alert.id), session)
+              <> "<button class='button-small'>"
+              <> icons.svg(icons.Check)
+              <> "Marcar como lido</button></form>"
+            Some(_) -> "<small>Lido</small>"
           }
-          "<li>"
+          "<li class='alert-item'><span class='alert-icon "
+          <> style
+          <> "'>"
+          <> icons.svg(icon)
+          <> "</span><p><strong>"
           <> render.escape(alert.service_name)
-          <> " "
+          <> "</strong> "
           <> state
-          <> " · "
+          <> "<small>"
           <> render.escape(timestamp.to_http_date(alert.occurred_at))
+          <> "</small></p>"
           <> mark
           <> "</li>"
         })
         |> string.concat
       let manage = case user.role {
-        accounts.Admin -> "<p><a href='/admin'>Administração</a></p>"
+        accounts.Admin -> "<a class='button' href='/admin'>Administração</a>"
         accounts.Member -> ""
       }
       render.html(
         200,
         "My PulseBeam",
-        "<p>Conta: "
+        "<header class='page-intro'><div><p class='eyebrow'>"
+          <> icons.svg(icons.Lock)
+          <> "Área privada</p><h1>My PulseBeam</h1><p class='lead'>Conta: <strong>"
           <> render.escape(user.username)
-          <> "</p>"
+          <> "</strong></p></div><div class='button-row'>"
           <> manage
-          <> "<h2>Serviços privados</h2><p><a href='/my/new'>Adicionar serviço privado</a></p><ul>"
-          <> owned
-          <> "</ul><h2>Favoritos</h2><ul>"
-          <> follow
-          <> "</ul><h2>Alertas</h2><ul>"
-          <> inbox
-          <> "</ul>"
-          <> button_form("/logout", session, "Sair"),
+          <> "<a class='button button-primary' href='/my/new'>"
+          <> icons.svg(icons.Plus)
+          <> "Adicionar serviço privado</a></div></header>"
+          <> "<div class='dashboard-grid'><section class='card'>"
+          <> render.section_title(
+          icons.Server,
+          "Serviços privados",
+          "Endpoints visíveis só para você.",
+        )
+          <> list_or_empty(owned, "Nenhum serviço privado cadastrado.")
+          <> "</section><section class='card'>"
+          <> render.section_title(
+          icons.Star,
+          "Favoritos",
+          "Serviços da comunidade que você segue.",
+        )
+          <> list_or_empty(follow, "Você ainda não segue nenhum serviço.")
+          <> "</section></div><section class='card'>"
+          <> render.section_title(
+          icons.Bell,
+          "Alertas",
+          "Indisponibilidades e recuperações recentes.",
+        )
+          <> case inbox {
+          "" -> "<p class='empty'>Nenhum alerta por enquanto.</p>"
+          rows -> "<ul class='alert-list'>" <> rows <> "</ul>"
+        }
+          <> "</section><div class='button-row'>"
+          <> form_start("/logout", session)
+          <> "<button class='button-small'>"
+          <> icons.svg(icons.Logout)
+          <> "Sair</button></form></div>",
       )
     }
     _, _, _ -> error_response(503, "Não foi possível carregar seus dados.")
+  }
+}
+
+fn list_or_empty(rows: String, message: String) -> String {
+  case rows {
+    "" -> "<p class='empty'>" <> render.escape(message) <> "</p>"
+    _ -> "<ul class='link-list'>" <> rows <> "</ul>"
   }
 }
 
@@ -498,8 +562,27 @@ fn own_detail(
   render.html(
     200,
     service.name(config),
-    report
+    "<a class='backlink' href='/my'>"
+      <> icons.svg(icons.ArrowLeft)
+      <> "My PulseBeam</a><header class='page-intro'><div><p class='eyebrow'>"
+      <> icons.svg(icons.Lock)
+      <> "Serviço privado</p><h1>"
+      <> render.escape(service.name(config))
+      <> "</h1></div></header><section class='card'>"
+      <> render.section_title(
+      icons.Activity,
+      "Monitoramento",
+      "Métricas e histórico das últimas 24 horas",
+    )
+      <> report
+      <> "<div class='table-wrap' tabindex='0' role='region' aria-label='Histórico privado'>"
       <> private_history(db, id, at)
+      <> "</div></section><section class='card form-panel'>"
+      <> render.section_title(
+      icons.Server,
+      "Configurações",
+      "Alterações valem para as próximas verificações.",
+    )
       <> form_start("/my/" <> service.service_id_to_string(id), session)
       <> settings_inputs(
       service.name(config),
@@ -508,7 +591,7 @@ fn own_detail(
       service.interval_seconds(config),
       service.is_enabled(config),
     )
-      <> "<button>Salvar</button></form><p><a href='/my'>Voltar</a></p>",
+      <> "<button type='submit'>Salvar</button></form></section>",
   )
 }
 
