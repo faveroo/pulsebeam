@@ -121,7 +121,7 @@ pub fn latest_between(
   }
 }
 
-fn between_limited(
+pub fn between_limited(
   connection: pog.Connection,
   service_id: service.ServiceId,
   from: timestamp.Timestamp,
