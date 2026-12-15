@@ -19,13 +19,18 @@ fn config() -> Result(Config, Nil) {
   use base <- result.try(envoy.get("PULSEBEAM_WEB_ORIGIN"))
   use parsed <- result.try(uri.parse(base))
   use origin <- result.try(uri.origin(parsed))
-  case origin == base, parsed.scheme, parsed.host {
-    True, Some("https"), Some(_) -> Ok(settings(origin, True))
-    True, Some("http"), Some(host)
+  let invited = invite_only()
+  case origin == base, parsed.scheme, parsed.host, invited {
+    True, Some("https"), Some(_), _ -> Ok(settings(origin, True))
+    True, Some("http"), Some(host), False
       if host == "127.0.0.1" || host == "localhost"
     -> Ok(settings(origin, False))
-    _, _, _ -> Error(Nil)
+    _, _, _, _ -> Error(Nil)
   }
+}
+
+fn invite_only() -> Bool {
+  envoy.get("PULSEBEAM_INVITE_ONLY") == Ok("true")
 }
 
 fn settings(origin, secure) -> Config {
@@ -34,7 +39,8 @@ fn settings(origin, secure) -> Config {
     secure,
     False,
     envoy.get("PULSEBEAM_STATUS_SOCIAL_ENABLED") == Ok("true"),
-    envoy.get("PULSEBEAM_REGISTRATION_OPEN") == Ok("true"),
+    !invite_only() && envoy.get("PULSEBEAM_REGISTRATION_OPEN") == Ok("true"),
+    invite_only(),
     string.split(result.unwrap(envoy.get("PULSEBEAM_MANAGED_HOSTS"), ""), ",")
       |> list.map(string.trim)
       |> list.filter(fn(host) { host != "" }),
@@ -78,7 +84,7 @@ pub fn main() -> Nil {
       }
     _, _, _ ->
       cli_args.fail(
-        "Configure PULSEBEAM_WEB_DATABASE_URL, porta válida e PULSEBEAM_WEB_ORIGIN HTTPS ou loopback HTTP.",
+        "Configure PULSEBEAM_WEB_DATABASE_URL, porta válida e PULSEBEAM_WEB_ORIGIN HTTPS (HTTP loopback só é permitido sem cadastro por convite).",
       )
   }
 }

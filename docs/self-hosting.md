@@ -52,7 +52,13 @@ Anyone who can reach your web instance can see their status and technical
 history without an account. Private services never appear. Existing
 `/services` and `/services/<id>` links and JSON paths still work; new links
 use `/status`. Keep the instance behind your network or VPN if the page is
-for internal use only.
+for internal use only. This is your own installation's page, not a listing
+on the official Pulsebeam site. No services or telemetry are sent there.
+Public status does not imply public registration: the registration setting
+is independent, and no account is required just to view Status.
+
+To run the public Status + invite-only signup profile, follow the separate
+[hosted deployment guide](hosted.md).
 
 Comments, failure reports and moderation are off by default. To show them,
 also set `PULSEBEAM_STATUS_SOCIAL_ENABLED=true`. Following published services
@@ -63,7 +69,7 @@ Turning either setting off hides its features without deleting stored data.
 
 - For internet-facing use, put the app behind an HTTPS reverse proxy, set
   `PULSEBEAM_WEB_ORIGIN` to its exact browser origin, and keep the app port
-  loopback-only. Rate-limit `/login` and `/register` per source at that
+  loopback-only. Rate-limit POST requests (including login and registration) per source at that
   proxy and impose header, body and connection limits. Do not expose a
   direct bypass. Sample directives are in `docker/nginx.conf.example`.
 - The monitor verifies TLS and does not follow redirects. Allow only operator

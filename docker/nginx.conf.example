@@ -1,16 +1,19 @@
-# Place the zone in the nginx http context. Set certificates and server_name
-# in your existing HTTPS server block. Only the proxy is publicly reachable.
-limit_req_zone $binary_remote_addr zone=pulsebeam_auth:10m rate=6r/m;
+# Place the map and zones in the nginx http context. Key on method, not
+# path, so URI aliases and trailing slashes cannot bypass the POST limit.
+map $request_method $pulsebeam_write_client {
+  default "";
+  POST $binary_remote_addr;
+}
+limit_req_zone $pulsebeam_write_client zone=pulsebeam_writes:10m rate=6r/m;
+limit_conn_zone $binary_remote_addr zone=pulsebeam_connections:10m;
 
-# In the HTTPS server block:
+# In the HTTPS server block, configure server_name and certificates:
 # client_max_body_size 8k;
 # client_header_timeout 10s;
 # client_body_timeout 10s;
-# location ~ ^/(login|register)$ {
-#   limit_req zone=pulsebeam_auth burst=6 nodelay;
-#   limit_req_status 429;
-#   proxy_pass http://127.0.0.1:8080;
-# }
 # location / {
+#   limit_req zone=pulsebeam_writes burst=6 nodelay;
+#   limit_req_status 429;
+#   limit_conn pulsebeam_connections 10;
 #   proxy_pass http://127.0.0.1:8080;
 # }

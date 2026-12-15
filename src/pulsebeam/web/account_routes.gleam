@@ -33,6 +33,7 @@ pub type Config {
     status_enabled: Bool,
     social_enabled: Bool,
     registration_open: Bool,
+    invite_only: Bool,
     allowed_hosts: List(String),
   )
 }
@@ -212,7 +213,7 @@ pub fn handle(
         Error(res) -> res
       })
     Get, ["login"] -> Some(credentials_page(config, Login, 200, "", None))
-    Get, ["register"] if config.registration_open ->
+    Get, ["register"] if config.registration_open || config.invite_only ->
       Some(credentials_page(config, Register, 200, "", None))
     Post, ["login"] ->
       Some(case read_form(req, config) {
@@ -246,12 +247,33 @@ pub fn handle(
         }
         Error(res) -> credentials_request_error(config, Login, res)
       })
-    Post, ["register"] if config.registration_open ->
+    Post, ["register"] if config.registration_open || config.invite_only ->
       Some(case read_form(req, config) {
         Ok(form) -> {
           let username = field(form, "username")
-          case accounts.register(db, username, field(form, "password")) {
+          let password = field(form, "password")
+          let registration = case config.invite_only {
+            True ->
+              accounts.register_invited(
+                db,
+                username,
+                password,
+                field(form, "invite"),
+              )
+            False -> accounts.register(db, username, password)
+          }
+          case registration {
             Ok(_) -> redirect("/login")
+            Error(accounts.InvalidInvite) ->
+              credentials_page(
+                config,
+                Register,
+                400,
+                username,
+                Some(
+                  "Convite inválido ou expirado para este usuário. Confira o código ou peça outro.",
+                ),
+              )
             Error(accounts.InvalidInput) ->
               credentials_page(
                 config,
@@ -353,10 +375,16 @@ fn credentials_page(
     )
     None -> #("", "", "")
   }
-  let aside = case page, config.registration_open {
-    Login, True -> "<p><a href='/register'>Criar conta</a></p>"
-    Register, _ -> "<p><a href='/login'>Já tenho conta</a></p>"
+  let invite_input = case page, config.invite_only {
+    Register, True ->
+      "<label class='field'>Código do convite <input required type='password' name='invite' autocomplete='off' maxlength='64' spellcheck='false'></label>"
     _, _ -> ""
+  }
+  let aside = case page, config.registration_open, config.invite_only {
+    Login, True, _ -> "<p><a href='/register'>Criar conta</a></p>"
+    Login, _, True -> "<p><a href='/register'>Criar conta com convite</a></p>"
+    Register, _, _ -> "<p><a href='/login'>Já tenho conta</a></p>"
+    _, _, _ -> ""
   }
   render.html_for(
     config.status_enabled,
@@ -387,7 +415,9 @@ fn credentials_page(
       <> "'"
       <> described_by
       <> autofocus
-      <> "></label><button type='submit'>"
+      <> "></label>"
+      <> invite_input
+      <> "<button type='submit'>"
       <> heading
       <> "</button></form>"
       <> aside

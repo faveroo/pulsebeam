@@ -21,6 +21,7 @@ pub type Error {
   InvalidInput
   InvalidCredentials
   UsernameTaken
+  InvalidInvite
   DatabaseFailure
 }
 
@@ -107,6 +108,51 @@ pub fn register(
         _ -> Error(DatabaseFailure)
       }
     _, _ -> Error(InvalidInput)
+  }
+}
+
+/// A username-bound code is redeemed only when the member account is created.
+pub fn register_invited(
+  db: pog.Connection,
+  username: String,
+  password: String,
+  invite: String,
+) -> Result(User, Error) {
+  let invite = string.trim(invite)
+  case client_username(username), new_password(password), valid_token(invite) {
+    Ok(username), True, True ->
+      case
+        pog.query(
+          "
+        WITH allowed AS MATERIALIZED (
+          SELECT username FROM registration_invites
+          WHERE username = $1 AND token_hash = digest($3::text, 'sha256')
+            AND used_at IS NULL AND expires_at > clock_timestamp()
+          FOR UPDATE
+        ), created AS (
+          INSERT INTO users (username, password_hash)
+          SELECT username, crypt($2, gen_salt('bf', 12)) FROM allowed
+          ON CONFLICT (username) DO NOTHING
+          RETURNING id::text, username, role
+        ), redeemed AS (
+          UPDATE registration_invites i SET used_at = clock_timestamp()
+          FROM created c WHERE i.username = c.username RETURNING i.username
+        )
+        SELECT c.id, c.username, c.role FROM created c JOIN redeemed r USING (username)
+      ",
+        )
+        |> pog.parameter(pog.text(username))
+        |> pog.parameter(pog.text(password))
+        |> pog.parameter(pog.text(invite))
+        |> pog.returning(user_decoder())
+        |> pog.execute(db)
+      {
+        Ok(pog.Returned(rows: [user], ..)) -> Ok(user)
+        Ok(pog.Returned(rows: [], ..)) -> Error(InvalidInvite)
+        _ -> Error(DatabaseFailure)
+      }
+    Ok(_), True, False -> Error(InvalidInvite)
+    _, _, _ -> Error(InvalidInput)
   }
 }
 
