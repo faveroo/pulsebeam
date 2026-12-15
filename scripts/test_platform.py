@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Exercise v1 user-facing flows over real HTTP in a disposable test database."""
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 import http.client
 import os
@@ -31,7 +32,9 @@ def main():
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))
         port = probe.getsockname()[1]
-    origin = f"http://127.0.0.1:{port}"
+    local_origin = f"http://127.0.0.1:{port}"
+    hosted_origin = "https://pulsebeam.example.invalid"
+    origin = local_origin
     prefix = "test_" + uuid4().hex[:10]
     names = [prefix + suffix for suffix in ("a", "b", "admin")]
     host = prefix.replace("_", "-") + ".example.invalid"
@@ -43,6 +46,9 @@ def main():
             self.cookie = ""
 
         def call(self, path, status, form=None, own_origin=True, location=None):
+            return self.exchange(path, status, form, own_origin, location)[1]
+
+        def exchange(self, path, status, form=None, own_origin=True, location=None):
             headers = {}
             if self.cookie:
                 headers["Cookie"] = self.cookie
@@ -56,7 +62,8 @@ def main():
                 c.request("GET" if form is None else "POST", path, payload, headers)
                 r = c.getresponse()
                 body = r.read().decode()
-                assert r.status == status, (path, status, r.status, body)
+                expected = status if isinstance(status, tuple) else (status,)
+                assert r.status in expected, (path, expected, r.status)
                 if location is not None:
                     assert r.getheader("Location") == location, (path, r.getheader("Location"))
                 if path == "/login" and form is None:
@@ -66,8 +73,10 @@ def main():
                 cookie = r.getheader("Set-Cookie")
                 if cookie:
                     assert "HttpOnly" in cookie and "SameSite=Lax" in cookie, cookie
+                    if origin == hosted_origin:
+                        assert "; Secure" in cookie
                     self.cookie = cookie.split(";", 1)[0]
-                return body
+                return r.status, body
             finally:
                 c.close()
 
@@ -188,17 +197,21 @@ def main():
           DELETE FROM service_checks WHERE service_id IN (SELECT id FROM services WHERE name IN ({labels}));
           DELETE FROM services WHERE name IN ({labels});
           DELETE FROM users WHERE username IN ({users});
+          DELETE FROM registration_invites WHERE username IN ({users});
         """)
 
     @contextmanager
-    def app(status="", social="false"):
+    def app(status="", social="false", invite_only=False, registration=True):
+        nonlocal origin
+        origin = hosted_origin if invite_only else local_origin
         with tempfile.TemporaryFile(mode="w+") as log:
             worker = subprocess.Popen(
                 ["gleam", "run", "-m", "pulsebeam/web_app"],
                 env={**os.environ, "PULSEBEAM_WEB_BIND": "127.0.0.1",
                      "PULSEBEAM_WEB_PORT": str(port), "PULSEBEAM_WEB_ORIGIN": origin,
                      "PULSEBEAM_WEB_DATABASE_URL": WEB_DB,
-                     "PULSEBEAM_REGISTRATION_OPEN": "true", "PULSEBEAM_MANAGED_HOSTS": host,
+                     "PULSEBEAM_REGISTRATION_OPEN": str(registration).lower(),
+                     "PULSEBEAM_INVITE_ONLY": str(invite_only).lower(), "PULSEBEAM_MANAGED_HOSTS": host,
                      "PULSEBEAM_STATUS_ENABLED": status, "PULSEBEAM_STATUS_SOCIAL_ENABLED": social},
                 stdout=log, stderr=log, start_new_session=True,
             )
@@ -222,6 +235,55 @@ def main():
                     os.killpg(worker.pid, signal.SIGTERM)
                 worker.wait(timeout=8)
 
+
+    def issue_invite(username):
+        return subprocess.check_output(
+            ["psql", "--dbname", WRITER, "-XAtq", "-v", "ON_ERROR_STOP=1",
+             "-v", f"username={username}", "-f", "scripts/issue_invite.sql"],
+            text=True, timeout=12,
+        ).strip()
+
+    def hosted_exercise():
+        anon = Client()
+        assert label in anon.call("/", 200)
+        assert label in anon.call("/api/v1/services", 200)
+        anon.call("/my", 303, location="/login")
+        assert "Criar conta com convite" in anon.call("/login", 200)
+        assert "Código do convite" in anon.call("/register", 200)
+        password = "Fixture pass 42!"
+        first_code = issue_invite(names[0])
+        code = issue_invite(names[0])
+        expired = issue_invite(names[1])
+        assert re.fullmatch(r"[a-f0-9]{64}", code) and code != first_code
+        sql(f"UPDATE registration_invites SET expires_at=now() WHERE username='{names[1]}';")
+        for name, invite in ((names[0], ""), (names[0], first_code),
+                             (names[1], code), (names[1], expired)):
+            rejected = anon.call("/register", 400, dict(username=name, password=password, invite=invite))
+            verify_credentials_error(rejected, "register", name, password, "Convite inválido")
+            if invite:
+                assert invite not in rejected
+        form = dict(username=names[0], password=password, invite=code)
+        anon.call("/register", 403, form, own_origin=False)
+        invalid = anon.call("/register", 400, {**form, "password": "short"})
+        assert "3 a 32" in invalid and code not in invalid
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            def redeem(_):
+                return Client().exchange("/register", (303, 400), form)[0]
+            assert sorted(pool.map(redeem, range(2))) == [303, 400]
+        anon.call("/register", 400, form)
+        assert sql(f"SELECT role FROM users WHERE username='{names[0]}'") == "member"
+        anon.call("/login", 303, dict(username=names[0], password=password), location="/my")
+        assert names[0] in anon.call("/my", 200)
+        token = csrf(anon.call("/my/new", 200))
+        config = dict(name="Private " + prefix, url="https://unapproved.example.invalid/",
+                      status="200", interval="60", enabled="on", csrf=token)
+        anon.call("/my/new", 400, config)
+        anon.call("/my/new", 303, {**config, "url": target})
+        private_id = sql(f"SELECT id FROM services WHERE name='Private {prefix}'")
+        Client().call(f"/status/{private_id}", 404)
+        Client().call(f"/api/v1/services/{private_id}", 404)
+        anon.call("/admin", 403)
+
     pub = str(uuid4())
     old_default = sql("SELECT was_published FROM status_upgrade_default")
     assert old_default in ("t", "f")
@@ -235,6 +297,15 @@ def main():
           VALUES ('{pub}','{label}', 'https://{host}/status-modes',200,60,'community');
           UPDATE status_upgrade_default SET was_published=false;
         """)
+        with app(status="false", registration=False):
+            anon = Client()
+            anon.call("/register", 404)
+            anon.call("/register", 404, {"username": names[0], "password": "Fixture pass 42!"})
+        # Both flags intentionally enabled: invite-only must take precedence.
+        with app(status="true", invite_only=True):
+            hosted_exercise()
+        sql(f"DELETE FROM services WHERE name='Private {prefix}';")
+        sql(f"DELETE FROM users WHERE username='{names[0]}';")
         with app(social="true"):
             anon = Client()
             anon.call("/", 303, location="/login")
@@ -279,7 +350,7 @@ def main():
         clean()
         with app(status="true", social="true"):
             exercise()
-        print("Platform HTTP smoke: private default, Status opt-in, legacy links, explicit override, social opt-in, authentication, ownership, incidents and moderation passed.")
+        print("Platform HTTP smoke: private default, hosted invites, Status opt-in, legacy links, explicit override, social opt-in, authentication, ownership, incidents and moderation passed.")
     finally:
         sql(f"UPDATE status_upgrade_default SET was_published = {'true' if old_default == 't' else 'false'}")
         clean()

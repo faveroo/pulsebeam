@@ -18,7 +18,14 @@ Status badges pair inline SVG icons with text. The **Theme** menu offers
 With JavaScript disabled, the interface follows the system theme. CSS
 animations respect reduced-motion settings.
 
-### Shared Status page (optional)
+### Deployment profiles
+
+- **Self-hosted:** private dashboard by default, with an optional Status page
+  for your own installation. See [self-hosting](docs/self-hosting.md).
+- **Official hosted profile:** the same application with public Status and
+  signup by invitation. See [hosted deployment](docs/hosted.md).
+
+### Shared Status page (optional for self-hosting)
 
 ![Public PulseBeam catalog in light mode with arrow, pause, and no-data status badges](docs/screenshots/community-catalog.png)
 
