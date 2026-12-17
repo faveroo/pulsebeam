@@ -34,6 +34,7 @@ GRANT SELECT, INSERT, UPDATE ON community_comments, community_failure_reports TO
 
 GRANT SELECT ON services, service_favorites TO pulsebeam_monitor;
 GRANT SELECT, INSERT ON service_checks TO pulsebeam_monitor;
+GRANT EXECUTE ON FUNCTION public.prune_old_service_checks(integer) TO pulsebeam_monitor;
 GRANT SELECT, INSERT, UPDATE ON incident_check_state, incidents TO pulsebeam_monitor;
 GRANT INSERT, SELECT ON incident_alerts TO pulsebeam_monitor;
 GRANT USAGE, SELECT ON SEQUENCE service_checks_id_seq, incidents_id_seq, incident_alerts_id_seq TO pulsebeam_monitor;

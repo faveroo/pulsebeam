@@ -185,7 +185,7 @@ pub fn favorites(
     FROM service_favorites f
     JOIN services s ON s.id = f.service_id AND s.visibility = 'community'
     WHERE f.user_id = $1::uuid
-    ORDER BY s.name, s.id
+    ORDER BY s.name, s.id LIMIT 100
   ",
   )
   |> pog.parameter(pog.text(user_id))

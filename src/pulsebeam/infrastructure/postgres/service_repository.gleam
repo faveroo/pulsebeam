@@ -1,4 +1,5 @@
 import gleam/dynamic/decode
+import gleam/io
 import gleam/list as gleam_list
 import gleam/option.{type Option, None, Some}
 import gleam/result
@@ -269,7 +270,7 @@ pub type MonitoringSnapshot {
 pub fn list(
   connection: pog.Connection,
 ) -> Result(List(service.Service), PersistenceError) {
-  use rows <- result.try(list_rows(connection))
+  use rows <- result.try(list_rows(connection, False))
   gleam_list.try_map(rows, row_to_service)
 }
 
@@ -278,19 +279,30 @@ pub fn list(
 pub fn monitoring_snapshot(
   connection: pog.Connection,
 ) -> Result(MonitoringSnapshot, PersistenceError) {
-  use rows <- result.try(list_rows(connection))
+  use rows <- result.try(list_rows(connection, True))
   let snapshot =
-    gleam_list.fold(rows, MonitoringSnapshot([], 0), fn(snapshot, row) {
-      case row_to_service(row) {
-        Ok(config) ->
-          MonitoringSnapshot(
-            [config, ..snapshot.services],
-            snapshot.invalid_rows,
-          )
-        Error(_) ->
-          MonitoringSnapshot(snapshot.services, snapshot.invalid_rows + 1)
-      }
-    })
+    gleam_list.fold(
+      gleam_list.take(rows, 64),
+      MonitoringSnapshot([], 0),
+      fn(snapshot, row) {
+        case row_to_service(row) {
+          Ok(config) ->
+            MonitoringSnapshot(
+              [config, ..snapshot.services],
+              snapshot.invalid_rows,
+            )
+          Error(_) ->
+            MonitoringSnapshot(snapshot.services, snapshot.invalid_rows + 1)
+        }
+      },
+    )
+  case gleam_list.length(rows) > 64 {
+    True ->
+      io.println_error(
+        "Active service limit exceeded; excess monitors deferred",
+      )
+    False -> Nil
+  }
   Ok(MonitoringSnapshot(
     gleam_list.reverse(snapshot.services),
     snapshot.invalid_rows,
@@ -299,10 +311,10 @@ pub fn monitoring_snapshot(
 
 fn list_rows(
   connection: pog.Connection,
+  monitoring_only: Bool,
 ) -> Result(List(ServiceRow), PersistenceError) {
   let query =
-    pog.query(
-      "
+    pog.query("
         SELECT
           id::text,
           name,
@@ -312,9 +324,10 @@ fn list_rows(
           enabled,
           visibility, request_method, request_payload, request_content_type, expected_body, expected_body_mode, bearer_token_ciphertext, managed
         FROM services
-        ORDER BY name ASC, id ASC
-      ",
-    )
+      " <> case monitoring_only {
+      True -> " WHERE enabled ORDER BY id LIMIT 65"
+      False -> " ORDER BY name ASC, id ASC"
+    })
     |> pog.returning(service_row_decoder())
 
   case pog.execute(query, connection) {

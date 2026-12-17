@@ -5,6 +5,7 @@ import gleam/io
 import gleam/list
 import pog
 import pulsebeam/infrastructure/postgres/connection
+import pulsebeam/infrastructure/postgres/history_retention
 import pulsebeam/infrastructure/postgres/service_repository
 import pulsebeam/monitoring/controller
 import pulsebeam/monitoring/runtime
@@ -71,6 +72,7 @@ fn consume(
       )
     }
     Refresh -> {
+      history_retention.run(database)
       let snapshot = service_repository.monitoring_snapshot(database)
       let invalid_rows = case snapshot {
         Ok(report) -> report.invalid_rows

@@ -353,7 +353,7 @@ pub fn list_owned(
       "
     SELECT id::text, name, url, expected_status, interval_seconds, enabled, request_method, request_payload, request_content_type, expected_body, expected_body_mode, bearer_token_ciphertext
     FROM services WHERE owner_id = $1::uuid AND visibility = 'private'
-    ORDER BY name, id
+    ORDER BY name, id LIMIT 25
   ",
     )
     |> pog.parameter(pog.text(owner.id))

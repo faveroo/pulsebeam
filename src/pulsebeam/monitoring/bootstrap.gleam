@@ -29,7 +29,8 @@ pub fn load_enabled_services(
 pub fn load_enabled_from_database(
   database: pog.Connection,
 ) -> Result(List(service.Service), persistence_error.PersistenceError) {
-  load_enabled_services(fn() { service_repository.list(database) })
+  service_repository.monitoring_snapshot(database)
+  |> result.map(fn(snapshot) { snapshot.services })
 }
 
 pub fn start_enabled_services(
@@ -37,7 +38,7 @@ pub fn start_enabled_services(
   start: fn(service.Service) -> Result(a, e),
   stop: fn(a) -> Nil,
 ) -> Result(List(a), e) {
-  let enabled = enabled_services(services)
+  let enabled = enabled_services(services) |> list.take(64)
 
   start_services(enabled, start, stop, [])
 }
