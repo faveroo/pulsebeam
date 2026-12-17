@@ -1,12 +1,32 @@
 # Custom HTTP monitors
 
 Private monitors support GET, HEAD and POST. Existing monitors remain GET with status-only validation after migration.
-A user configures the target URL, interval, expected HTTP status and optionally a literal, case-sensitive UTF-8 response substring. A check is UP only if both the expected status and the configured content match. An empty substring disables content validation. HEAD does not support content assertions. The expected body is a literal substring, not a regular expression or structural JSON comparison.
+Configure the target URL, interval, expected HTTP status and an optional response assertion. A check is UP only if the expected status and the configured assertion both pass. HEAD checks the status only.
+
+### Response validation
+
+- **Trecho literal (contains):** a case-sensitive UTF-8 substring. An empty value disables body validation. This is the unchanged default for monitors created before JSON validation.
+- **Campos JSON (json_fields):** provide a JSON object with required fields and their expected typed values, for example:
+
+  ```json
+  {"status":"ok","database":{"connected":true}}
+  ```
+
+  A response such as `{"database":{"connected":true,"latency_ms":12},"status":"ok","timestamp":"2026-12-17T18:00:00Z"}` passes. Object property order and formatting are irrelevant. Required objects are matched recursively (extra fields are ignored), but arrays must match fully, in order, including their elements. A missing field differs from explicit `null`, and `"true"` differs from `true`. Only a JSON object is accepted as the expectation; malformed expectations cannot be saved. Duplicate object keys are rejected to avoid ambiguous results. Numeric values are compared exactly (e.g. `1`, `1.0`, and `1e0` are equal, but `"1"` is not).
+
+| Result (when status is as expected) | Check |
+| --- | --- |
+| Valid JSON with all required values | UP |
+| Response is not valid JSON | DOWN — invalid JSON |
+| JSON is valid but fields or values differ | DOWN — JSON mismatch |
+| Body cannot be validated (too large, not UTF-8, or over 64 nested objects/arrays) | DOWN — body unavailable |
+
+The actual HTTP status and elapsed latency remain visible. If the HTTP status itself differs, that reason takes precedence.
 
 POST is disabled by default in both deployment profiles. Set PULSEBEAM_POST_HOSTS to a comma-separated subset of PULSEBEAM_MANAGED_HOSTS that explicitly allows recurring POST; apply the Compose configuration to restart both web and monitor. Removing the host prevents future sends after the monitor restarts, even for an existing POST configuration.
 
 POST supports an optional request payload (8 KiB) and a fixed selection of Content-Type values. The user must confirm every save of POST configuration. POST is repeated at the configured interval, so only use a deliberately safe, test-oriented endpoint; do not point it at payments, email sending, destructive operations or a resource creation endpoint that changes production state. Use synthetic payloads and expectations, not tokens, credentials, personal or sensitive data. The configuration is stored in the database and displayed to its owner, not encrypted separately.
 
-Content assertions accept UTF-8 responses up to 64 KiB and expectations up to 1 KiB. A larger, non-text, or nonmatching response fails the assertion and is recorded DOWN with the actual HTTP status and elapsed request latency; if the HTTP status is already unexpected, that reason takes precedence. The body itself is not persisted or returned on public pages. The Erlang HTTP client currently buffers the HTTP response before the assertion limit is applied; this is **not** a hard download or memory limit. Keep approved endpoints small and enforce transport response limits at an egress gateway when needed.
+Content assertions accept UTF-8 responses up to 64 KiB and expectations up to 1 KiB. A larger, non-UTF-8, or nonmatching response fails the assertion and is recorded DOWN with the actual HTTP status and elapsed request latency; if the HTTP status is already unexpected, that reason takes precedence. The body itself is not persisted or returned on public pages. The Erlang HTTP client currently buffers the HTTP response before the assertion limit is applied; this is **not** a hard download or memory limit. Keep approved endpoints small and enforce transport response limits at an egress gateway when needed.
 
 The existing managed HTTPS host allowlist remains mandatory for all private web-created monitors. TLS verification stays enabled and redirects are disabled; arbitrary headers, authorization secrets, URL queries and userinfo are intentionally unsupported. Use network-level egress restrictions as well. Public Status publication through the administrator remains status-only GET, and the custom payload/expectation is never exposed on public routes.

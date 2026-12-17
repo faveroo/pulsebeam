@@ -1,7 +1,7 @@
 // The inline bootstrap runs before paint. Only this exact script is allowed by
 // the Content Security Policy; the HTTP smoke test checks the hash stays in sync.
 pub const csp_directive =
-  "; script-src 'sha256-Rs5h64LjQSL/U4w5P2Y6vbdfg0FceRAVRwZoyZ5PRyo='"
+  "; script-src 'sha256-QEDNXq5NRVyUGRzViU9TGHbqYlIePVxWALDJ//OqNec='"
 
 pub const head_script =
   "<script>(() => {
@@ -36,6 +36,9 @@ pub const head_script =
       const contentType = form.elements.request_content_type;
       const confirmPost = form.elements.confirm_post;
       const expected = form.elements.expected_body;
+      const validation = form.elements.expected_body_mode;
+      const literalHelp = form.querySelector('[data-literal-help]');
+      const jsonHelp = form.querySelector('[data-json-help]');
       function enable(field, enabled) {
         field.disabled = !enabled;
         field.closest('label').hidden = !enabled;
@@ -44,9 +47,16 @@ pub const head_script =
         const post = method.value === 'POST';
         [payload, contentType, confirmPost].forEach(field => enable(field, post));
         confirmPost.required = post;
-        enable(expected, method.value !== 'HEAD');
+        const bodyAllowed = method.value !== 'HEAD';
+        const json = validation.value === 'json_fields';
+        enable(validation, bodyAllowed);
+        enable(expected, bodyAllowed);
+        expected.required = bodyAllowed && json;
+        literalHelp.hidden = !bodyAllowed || json;
+        jsonHelp.hidden = !bodyAllowed || !json;
       }
       method.addEventListener('change', update);
+      validation.addEventListener('change', update);
       form.addEventListener('reset', () => requestAnimationFrame(update));
       update();
     });

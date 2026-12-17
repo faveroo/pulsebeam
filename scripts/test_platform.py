@@ -144,6 +144,38 @@ def main():
         assert "8000" == sql(f"SELECT octet_length(request_payload) FROM services WHERE id='{private_id}';")
         alice.call(private, 400, {**custom, "request_method": "HEAD", "confirm_post": "on"})
 
+        # Preserve the legacy default, then exercise structural JSON monitoring.
+        assert "contains" == sql(f"SELECT expected_body_mode FROM services WHERE id='{private_id}';")
+        json_config = {**config, "csrf": acsrf, "request_method": "GET",
+                       "expected_body_mode": "json_fields",
+                       "expected_body": '{"status":"ok","database":{"connected":true},"fixture":"<script>"}'}
+        for invalid in ("", "{", "[]", "true", "null"):
+            alice.call(private, 400, {**json_config, "expected_body": invalid})
+        alice.call(private, 400, {**json_config, "expected_body_mode": "unknown"})
+        alice.call(private, 400, {**json_config, "request_method": "HEAD"})
+        alice.call(private, 303, json_config, location=private)
+        editor = alice.call(private, 200)
+        assert "name='expected_body_mode'" in editor
+        assert "value='json_fields' selected" in editor
+        assert "&lt;script&gt;" in editor and '<script>\"}' not in editor
+        assert "json_fields" == sql(f"SELECT expected_body_mode FROM services WHERE id='{private_id}';")
+        bob.call(private, 404)
+        bob.call(private, 404, {**json_config, "csrf": bcsrf})
+
+        sql(f"""
+            INSERT INTO service_checks (service_id,checked_at,status,http_status,latency_ms,error_reason) VALUES
+            ('{private_id}',now()-interval '15 seconds','down',200,55,'json_mismatch'),
+            ('{private_id}',now()-interval '45 seconds','down',200,42,'invalid_json'),
+            ('{private_id}',now()-interval '75 seconds','down',200,68,'body_unavailable');
+        """)
+        dashboard = alice.call("/my", 200)
+        assert "Campos JSON diferentes do esperado" in dashboard and "55 ms" in dashboard
+        detail = alice.call(private, 200)
+        for reason in ("Campos JSON diferentes do esperado", "Resposta não contém JSON válido",
+                       "Corpo da resposta indisponível para validação"):
+            assert reason in detail
+        assert "Campos JSON diferentes do esperado" not in bob.call("/my", 200)
+
         bob.call(private, 404)
         bob.call(private, 404, {**config, "csrf": bcsrf})
         anon.call("/api/v1/services/" + private_id, 404)

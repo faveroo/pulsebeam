@@ -204,3 +204,37 @@ pub fn update_nonexistent_service_returns_not_found_test() {
 
   assert result == Error(persistence_error.NotFound)
 }
+
+pub fn structural_json_monitor_round_trip_test() {
+  let database = test_postgres.database()
+  let assert Ok(config) =
+    service.new("JSON Monitor", "https://example.com", 200, 60, service.Private)
+  let assert Ok(original) =
+    service.with_request(
+      config,
+      service.RequestConfig(
+        "GET",
+        "",
+        "",
+        "{\"healthy\":true,\"details\":{\"id\":1}}",
+        "json_fields",
+      ),
+    )
+  let assert Error(pog.TransactionRolledBack("rollback-for-test")) =
+    pog.transaction(database, fn(tx) {
+      let assert Ok(Nil) = service_repository.insert(tx, original)
+      let assert Ok(Some(loaded)) =
+        service_repository.find_by_id(tx, service.id(original))
+      assert service.request_config(loaded) == service.request_config(original)
+      let assert Ok(updated) =
+        service.with_request(
+          loaded,
+          service.RequestConfig("GET", "", "", "ok", "contains"),
+        )
+      let assert Ok(Nil) = service_repository.update(tx, updated)
+      let assert Ok(Some(loaded)) =
+        service_repository.find_by_id(tx, service.id(original))
+      assert service.request_config(loaded) == service.request_config(updated)
+      Error("rollback-for-test")
+    })
+}

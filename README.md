@@ -56,6 +56,10 @@ animations respect reduced-motion settings.
 
 ![Private HTTP request editor with POST, payload and response assertion](docs/screenshots/private-request-editor.png)
 
+![JSON field validation form](docs/screenshots/json-response-validation.png)
+
+![HTTP 200 responses with distinct JSON failure diagnoses](docs/screenshots/json-diagnostics.png)
+
 </details>
 
 The private dashboard prioritizes failures, stale observations, and missing data. An enabled monitor is marked stale when the latest observation is older than two configured intervals plus 60 seconds; stale results do not imply a new outage.
@@ -85,7 +89,7 @@ Both experiences use the same monitoring history; private services only appear i
 - Private service details show 24-hour uptime, mean latency and a trend of
   recent checks, including a timestamped history.
 - Configure GET, HEAD or POST, an optional POST payload and Content-Type,
-  expected HTTP status and an optional literal response-content assertion.
+  expected HTTP status and an optional literal or structural JSON response assertion.
 - POST monitors repeat automatically and require explicit authorization.
   See [Custom HTTP monitors](docs/http-monitors.md) for limits and safe setup.
 

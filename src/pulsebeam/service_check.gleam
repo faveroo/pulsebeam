@@ -12,7 +12,18 @@ pub type ServiceCheckError {
 pub type ServiceCheckOutcome {
   HttpResponse(Int)
   HttpContentMismatch(Int)
+  HttpInvalidJson(Int)
+  HttpJsonMismatch(Int)
+  HttpBodyUnavailable(Int)
   Failure(ServiceCheckError)
+}
+
+pub type BodyCheck {
+  BodyMatched
+  BodyContentMismatch
+  BodyInvalidJson
+  BodyJsonMismatch
+  BodyUnavailable
 }
 
 pub type CheckStatus {
@@ -81,17 +92,23 @@ pub fn service_id(service_check: ServiceCheck) -> ServiceId {
 pub fn from_http_result(
   config: service.Service,
   at: timestamp.Timestamp,
-  result: Result(#(Int, Bool), ServiceCheckError),
+  result: Result(#(Int, BodyCheck), ServiceCheckError),
   latency: Option(Int),
 ) -> ServiceCheck {
   let expected_status = service.expected_status(config)
   case result {
-    Ok(#(code, False)) if code == expected_status ->
+    Ok(#(code, body)) if code == expected_status && body != BodyMatched ->
       ServiceCheck(
         service.id(config),
         at,
         latency,
-        HttpContentMismatch(code),
+        case body {
+          BodyContentMismatch -> HttpContentMismatch(code)
+          BodyInvalidJson -> HttpInvalidJson(code)
+          BodyJsonMismatch -> HttpJsonMismatch(code)
+          BodyUnavailable -> HttpBodyUnavailable(code)
+          BodyMatched -> HttpResponse(code)
+        },
         Down,
       )
     Ok(#(code, _)) -> from_result(config, at, Ok(code), latency)

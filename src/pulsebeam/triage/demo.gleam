@@ -73,6 +73,14 @@ fn show_reading(reading: triage.Reading) -> String {
   case reading {
     triage.Observed(check) -> {
       let outcome = case check.outcome {
+        service_check.HttpInvalidJson(code) ->
+          "HTTP " <> int.to_string(code) <> " (JSON inválido)"
+        service_check.HttpJsonMismatch(code) ->
+          "HTTP " <> int.to_string(code) <> " (campos JSON diferentes)"
+        service_check.HttpBodyUnavailable(code) ->
+          "HTTP "
+          <> int.to_string(code)
+          <> " (corpo indisponível para validação)"
         service_check.HttpContentMismatch(code) ->
           "HTTP "
           <> int.to_string(code)

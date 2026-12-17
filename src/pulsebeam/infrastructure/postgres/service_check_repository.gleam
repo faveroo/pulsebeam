@@ -180,6 +180,12 @@ fn outcome_to_columns(
       Some("content_mismatch"),
     )
 
+    service_check.HttpInvalidJson(code) -> #(Some(code), Some("invalid_json"))
+    service_check.HttpJsonMismatch(code) -> #(Some(code), Some("json_mismatch"))
+    service_check.HttpBodyUnavailable(code) -> #(
+      Some(code),
+      Some("body_unavailable"),
+    )
     service_check.Failure(error) -> #(None, Some(error_to_string(error)))
   }
 }
@@ -232,6 +238,13 @@ fn outcome_from_columns(
     Some(code), Some("content_mismatch") if code >= 100 && code <= 599 ->
       Ok(service_check.HttpContentMismatch(code))
 
+    Some(code), Some("invalid_json") if code >= 100 && code <= 599 ->
+      Ok(service_check.HttpInvalidJson(code))
+    Some(code), Some("json_mismatch") if code >= 100 && code <= 599 ->
+      Ok(service_check.HttpJsonMismatch(code))
+    Some(code), Some("body_unavailable") if code >= 100 && code <= 599 ->
+      Ok(service_check.HttpBodyUnavailable(code))
+
     None, Some("timeout") -> Ok(service_check.Failure(service_check.Timeout))
 
     None, Some("connection_failed") ->
@@ -265,6 +278,9 @@ fn row_to_check(
   case outcome, status {
     service_check.Failure(_), service_check.Up
     | service_check.HttpContentMismatch(_), service_check.Up
+    | service_check.HttpInvalidJson(_), service_check.Up
+    | service_check.HttpJsonMismatch(_), service_check.Up
+    | service_check.HttpBodyUnavailable(_), service_check.Up
     -> Error(InvalidPersistedData)
 
     _, _ ->

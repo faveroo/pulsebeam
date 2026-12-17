@@ -16,6 +16,7 @@ import pulsebeam/infrastructure/postgres/incidents_repository as incidents
 import pulsebeam/infrastructure/postgres/private_services.{
   type Settings, Settings,
 }
+import pulsebeam/json_fields
 import pulsebeam/service.{type Service}
 import pulsebeam/web/icons
 import pulsebeam/web/private_monitor
@@ -177,6 +178,10 @@ pub fn settings(form: Form) -> Result(Settings, Nil) {
       field(form, "request_payload"),
       field(form, "request_content_type"),
       field(form, "expected_body"),
+      case field(form, "expected_body_mode") {
+        "" -> "contains"
+        value -> value
+      },
     )
   use _ <- result.try(
     case
@@ -504,8 +509,7 @@ fn account_action(
                     "Serviço inválido, limite atingido ou host não autorizado.",
                   )
               }
-            Error(_) ->
-              error_response(400, "Verifique a configuração do serviço.")
+            Error(_) -> error_response(400, monitor_settings_error(form))
           }
       }
     Post, ["my", "alerts", raw] if config.status_enabled ->
@@ -537,9 +541,7 @@ fn account_action(
                         session,
                         found,
                         config.status_enabled,
-                        Some(
-                          "Verifique o código HTTP, intervalo, tipo de requisição e confirmação de POST.",
-                        ),
+                        Some(monitor_settings_error(form)),
                       )
                     Ok(input) ->
                       case
@@ -820,9 +822,53 @@ fn request_inputs(config: service.RequestConfig) -> String {
   <> "<label class='field'>Payload (somente POST, até 8 KiB)<textarea name='request_payload' maxlength='8192'>"
   <> render.escape(config.payload)
   <> "</textarea></label>"
-  <> "<label class='field'>Conteúdo esperado (trecho literal, opcional)<textarea name='expected_body' maxlength='1024'>"
+  <> "<label class='field'>Validação da resposta<select name='expected_body_mode' aria-describedby='response-validation-help'>"
+  <> response_mode_option(
+    "contains",
+    config.expected_body_mode,
+    "Trecho literal (opcional)",
+  )
+  <> response_mode_option(
+    "json_fields",
+    config.expected_body_mode,
+    "Campos JSON",
+  )
+  <> "</select></label>"
+  <> "<label class='field'>Conteúdo esperado (até 1 KiB)<textarea name='expected_body' maxlength='1024' aria-describedby='response-validation-help'>"
   <> render.escape(config.expected_body)
   <> "</textarea></label>"
-  <> "<p class='muted'>Não inclua credenciais ou dados sensíveis. HEAD não permite validar o corpo. A resposta deve conter o trecho exato, até 64 KiB. POST requer autorização do host pelo administrador.</p>"
+  <> "<div id='response-validation-help'><p class='validation-help' data-literal-help>O corpo deve conter o trecho exato, incluindo espaços e maiúsculas. Deixe vazio para verificar apenas o código HTTP.</p>"
+  <> "<p class='validation-help' data-json-help>Informe um objeto JSON com os campos obrigatórios, por exemplo: <code>{&quot;status&quot;:&quot;ok&quot;,&quot;database&quot;:{&quot;connected&quot;:true}}</code>. A ordem das propriedades e os espaços não importam. Campos extras em objetos são ignorados; arrays devem corresponder integralmente.</p></div>"
+  <> "<p class='muted'>Não inclua credenciais ou dados sensíveis. A validação do corpo usa respostas de até 64 KiB. HEAD verifica apenas o código HTTP. POST requer autorização do host pelo administrador.</p>"
   <> "<label><input type='checkbox' name='confirm_post'> Entendo que POST será repetido automaticamente e pode causar alterações. Use apenas endpoints de teste, sem efeitos indesejados.</label></fieldset>"
+}
+
+fn response_mode_option(
+  value: String,
+  selected: String,
+  label: String,
+) -> String {
+  "<option value='"
+  <> value
+  <> "'"
+  <> case value == selected {
+    True -> " selected"
+    False -> ""
+  }
+  <> ">"
+  <> label
+  <> "</option>"
+}
+
+fn monitor_settings_error(form: Form) -> String {
+  case field(form, "expected_body_mode") {
+    "json_fields" ->
+      case json_fields.valid_expectation(field(form, "expected_body")) {
+        False ->
+          "Informe um objeto JSON válido, com chaves únicas, no campo Conteúdo esperado (até 1 KiB)."
+        True -> "Verifique o método HTTP, intervalo e configuração do monitor."
+      }
+    _ ->
+      "Verifique o código HTTP, intervalo, tipo de requisição e confirmação de POST."
+  }
 }

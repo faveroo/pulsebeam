@@ -98,7 +98,10 @@ fn latency(check: ServiceCheck) -> String {
 fn http_code(check: ServiceCheck) -> String {
   case check.outcome {
     service_check.HttpResponse(code)
-    | service_check.HttpContentMismatch(code) -> int.to_string(code)
+    | service_check.HttpContentMismatch(code)
+    | service_check.HttpInvalidJson(code)
+    | service_check.HttpJsonMismatch(code)
+    | service_check.HttpBodyUnavailable(code) -> int.to_string(code)
     service_check.Failure(_) -> "—"
   }
 }
@@ -107,6 +110,10 @@ fn reason(check: ServiceCheck) -> String {
   case check.outcome, check.status {
     service_check.HttpContentMismatch(_), _ ->
       "Conteúdo esperado não pôde ser confirmado"
+    service_check.HttpInvalidJson(_), _ -> "Resposta não contém JSON válido"
+    service_check.HttpJsonMismatch(_), _ -> "Campos JSON diferentes do esperado"
+    service_check.HttpBodyUnavailable(_), _ ->
+      "Corpo da resposta indisponível para validação"
     service_check.HttpResponse(_), service_check.Up -> "Resposta validada"
     service_check.HttpResponse(_), service_check.Down ->
       "Código HTTP diferente do esperado"
@@ -337,9 +344,13 @@ pub fn detail(db: pog.Connection, config: Service, at: Timestamp) -> String {
   <> "</dl><p class='monitor-endpoint'><span>Endpoint</span><code>"
   <> render.escape(service.url(config))
   <> "</code></p><p class='muted'>"
-  <> case service.request_config(config).expected_body {
-    "" -> "Validação do código HTTP."
-    _ -> "Validação do código HTTP e do conteúdo esperado."
+  <> case
+    service.request_config(config).expected_body_mode,
+    service.request_config(config).expected_body
+  {
+    "json_fields", _ -> "Validação atual: código HTTP e campos JSON."
+    _, "" -> "Validação atual: código HTTP."
+    _, _ -> "Validação atual: código HTTP e trecho literal."
   }
   <> "</p></section><section class='card'><h2>Desempenho nas últimas 24h</h2>"
   <> report

@@ -40,8 +40,15 @@ fn service_decoder() -> decode.Decoder(service.Service) {
   use payload <- decode.field(7, decode.string)
   use content_type <- decode.field(8, decode.string)
   use expected_body <- decode.field(9, decode.string)
+  use expected_body_mode <- decode.field(10, decode.string)
   let custom =
-    service.RequestConfig(method, payload, content_type, expected_body)
+    service.RequestConfig(
+      method,
+      payload,
+      content_type,
+      expected_body,
+      expected_body_mode,
+    )
   case service.service_id_from_string(id) {
     Ok(id) ->
       case
@@ -120,6 +127,7 @@ fn apply_settings(query: pog.Query(a), settings: Settings) -> pog.Query(a) {
   |> pog.parameter(pog.text(settings.request_config.payload))
   |> pog.parameter(pog.text(settings.request_config.content_type))
   |> pog.parameter(pog.text(settings.request_config.expected_body))
+  |> pog.parameter(pog.text(settings.request_config.expected_body_mode))
 }
 
 /// A per-owner row lock serializes quota checks across all web workers.
@@ -139,10 +147,10 @@ pub fn create_owned(
         pog.query(
           "
       INSERT INTO services (
-        id, owner_id, name, url, expected_status, interval_seconds, enabled, visibility, request_method, request_payload, request_content_type, expected_body
+        id, owner_id, name, url, expected_status, interval_seconds, enabled, visibility, request_method, request_payload, request_content_type, expected_body, expected_body_mode
       )
-      VALUES (gen_random_uuid(), $1::uuid, $2, $3, $4, $5, $6, 'private', $7, $8, $9, $10)
-      RETURNING id::text, name, url, expected_status, interval_seconds, enabled, request_method, request_payload, request_content_type, expected_body
+      VALUES (gen_random_uuid(), $1::uuid, $2, $3, $4, $5, $6, 'private', $7, $8, $9, $10, $11)
+      RETURNING id::text, name, url, expected_status, interval_seconds, enabled, request_method, request_payload, request_content_type, expected_body, expected_body_mode
     ",
         )
         |> pog.parameter(pog.text(owner.id))
@@ -202,9 +210,9 @@ pub fn update_owned(
     pog.query(
       "
     UPDATE services
-    SET name = $3, url = $4, expected_status = $5, interval_seconds = $6, enabled = $7, request_method = $8, request_payload = $9, request_content_type = $10, expected_body = $11
+    SET name = $3, url = $4, expected_status = $5, interval_seconds = $6, enabled = $7, request_method = $8, request_payload = $9, request_content_type = $10, expected_body = $11, expected_body_mode = $12
     WHERE owner_id = $1::uuid AND id = $2::uuid AND visibility = 'private'
-    RETURNING id::text, name, url, expected_status, interval_seconds, enabled, request_method, request_payload, request_content_type, expected_body
+    RETURNING id::text, name, url, expected_status, interval_seconds, enabled, request_method, request_payload, request_content_type, expected_body, expected_body_mode
   ",
     )
     |> pog.parameter(pog.text(owner.id))
@@ -227,7 +235,7 @@ pub fn find_owned(
   case
     pog.query(
       "
-    SELECT id::text, name, url, expected_status, interval_seconds, enabled, request_method, request_payload, request_content_type, expected_body
+    SELECT id::text, name, url, expected_status, interval_seconds, enabled, request_method, request_payload, request_content_type, expected_body, expected_body_mode
     FROM services WHERE owner_id = $1::uuid AND id = $2::uuid AND visibility = 'private'
   ",
     )
@@ -249,7 +257,7 @@ pub fn list_owned(
   case
     pog.query(
       "
-    SELECT id::text, name, url, expected_status, interval_seconds, enabled, request_method, request_payload, request_content_type, expected_body
+    SELECT id::text, name, url, expected_status, interval_seconds, enabled, request_method, request_payload, request_content_type, expected_body, expected_body_mode
     FROM services WHERE owner_id = $1::uuid AND visibility = 'private'
     ORDER BY name, id
   ",

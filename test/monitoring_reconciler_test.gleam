@@ -13,3 +13,19 @@ pub fn disabled_active_service_is_planned_for_stop_test() {
 
   assert actions == [reconciler.Stop(service.id(monitored_service))]
 }
+
+pub fn changed_body_validation_mode_requires_runtime_replacement_test() {
+  let assert Ok(initial) =
+    service.new("Example", "https://example.com", 200, 60, service.Private)
+  let assert Ok(literal) =
+    service.with_request(
+      initial,
+      service.RequestConfig("GET", "", "", "{}", "contains"),
+    )
+  let assert Ok(structural) =
+    service.with_request(
+      initial,
+      service.RequestConfig("GET", "", "", "{}", "json_fields"),
+    )
+  assert !reconciler.same_check_config(literal, structural)
+}

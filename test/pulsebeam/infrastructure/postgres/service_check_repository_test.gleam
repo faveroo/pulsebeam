@@ -384,12 +384,46 @@ pub fn content_mismatch_round_trip_test() {
       service_check.from_http_result(
         config,
         timestamp.from_unix_seconds(1_700_000_000),
-        Ok(#(200, False)),
+        Ok(#(200, service_check.BodyContentMismatch)),
         Some(42),
       )
     store_check(db, check)
     assert service_check_repository.for_service(db, service.id(config))
       == Ok([check])
+    Nil
+  })
+}
+
+pub fn json_assertion_outcomes_round_trip_with_http_and_latency_test() {
+  with_rollback(fn(db) {
+    let config = insert_service(db, "JSON responses")
+    let at = timestamp.from_unix_seconds(1_700_000_000)
+    let invalid =
+      service_check.from_http_result(
+        config,
+        at,
+        Ok(#(200, service_check.BodyInvalidJson)),
+        Some(40),
+      )
+    let mismatch =
+      service_check.from_http_result(
+        config,
+        at,
+        Ok(#(200, service_check.BodyJsonMismatch)),
+        Some(41),
+      )
+    let unavailable =
+      service_check.from_http_result(
+        config,
+        at,
+        Ok(#(200, service_check.BodyUnavailable)),
+        Some(42),
+      )
+    store_check(db, invalid)
+    store_check(db, mismatch)
+    store_check(db, unavailable)
+    assert service_check_repository.for_service(db, service.id(config))
+      == Ok([unavailable, mismatch, invalid])
     Nil
   })
 }

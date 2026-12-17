@@ -88,7 +88,8 @@ pub fn owner_only_access_and_private_visibility_test() {
         "POST",
         "{}",
         "application/json",
-        "ok",
+        "{\"healthy\":true}",
+        "json_fields",
       ),
     )
   assert private_services.update_owned(db, owner, id, changed, allowed, [])

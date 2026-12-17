@@ -1,5 +1,6 @@
 import gleam/int
 import gleam/option
+import gleam/string
 import gleam/time/timestamp
 import pulsebeam/infrastructure/clock/system
 import pulsebeam/infrastructure/http/transport
@@ -112,7 +113,7 @@ fn custom_check(
   let assert Ok(config) =
     service.with_request(
       config,
-      service.RequestConfig(method, payload, content_type, expected),
+      service.RequestConfig(method, payload, content_type, expected, "contains"),
     )
   checker.run(
     config,
@@ -153,9 +154,85 @@ pub fn production_transport_denies_loopback_post_even_with_config_test() {
   let assert Ok(config) =
     service.with_request(
       config,
-      service.RequestConfig("POST", "{}", "application/json", ""),
+      service.RequestConfig("POST", "{}", "application/json", "", "contains"),
     )
   let check = live.run(config)
   assert check.status == service_check.Down
   assert check.outcome == service_check.Failure(service_check.InvalidRequest)
+}
+
+fn json_check(
+  returned: String,
+  expected: String,
+  expected_code: Int,
+) -> service_check.ServiceCheck {
+  let assert Ok(port) = http_server.start_expected("GET", "", "", returned)
+  let assert Ok(config) =
+    service.new(
+      "JSON fixture",
+      "http://127.0.0.1:" <> int.to_string(port) <> "/",
+      expected_code,
+      60,
+      service.Private,
+    )
+  let assert Ok(config) =
+    service.with_request(
+      config,
+      service.RequestConfig("GET", "", "", expected, "json_fields"),
+    )
+  live.run(config)
+}
+
+pub fn json_http_checks_match_distinct_failure_reasons_test() {
+  let check =
+    json_check(
+      "{\"healthy\":true,\"details\":{\"id\":1.00}}",
+      "{\"details\":{\"id\":1}}",
+      200,
+    )
+  assert check.status == service_check.Up
+  assert check.outcome == service_check.HttpResponse(200)
+
+  let malformed = json_check("<html>OK</html>", "{\"healthy\":true}", 200)
+  assert malformed.status == service_check.Down
+  assert malformed.outcome == service_check.HttpInvalidJson(200)
+  let assert option.Some(_) = malformed.latency_ms
+
+  let mismatch = json_check("{\"healthy\":false}", "{\"healthy\":true}", 200)
+  assert mismatch.status == service_check.Down
+  assert mismatch.outcome == service_check.HttpJsonMismatch(200)
+  let assert option.Some(_) = mismatch.latency_ms
+
+  let unavailable = json_check(string.repeat("x", 65_537), "{}", 200)
+  assert unavailable.status == service_check.Down
+  assert unavailable.outcome == service_check.HttpBodyUnavailable(200)
+  let assert option.Some(_) = unavailable.latency_ms
+}
+
+pub fn unexpected_http_code_has_priority_over_json_error_test() {
+  let check = json_check("<html>not JSON</html>", "{\"healthy\":true}", 201)
+  assert check.status == service_check.Down
+  assert check.outcome == service_check.HttpResponse(200)
+  let assert option.Some(_) = check.latency_ms
+}
+
+pub fn non_utf8_json_body_is_unavailable_test() {
+  let assert Ok(port) = http_server.start_expected_bits("GET", "", "", <<255>>)
+  let assert Ok(config) =
+    service.new(
+      "Fixture",
+      "http://127.0.0.1:" <> int.to_string(port) <> "/",
+      200,
+      60,
+      service.Private,
+    )
+  let assert Ok(config) =
+    service.with_request(
+      config,
+      service.RequestConfig("GET", "", "", "{}", "json_fields"),
+    )
+  let check = live.run(config)
+  assert check.status == service_check.Down
+  assert check.outcome == service_check.HttpBodyUnavailable(200)
+  let assert option.Some(_) = check.latency_ms
 }

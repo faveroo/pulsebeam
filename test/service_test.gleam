@@ -273,14 +273,86 @@ pub fn validates_custom_request_test() {
     "{}",
     "application/json",
     "ok",
+    "contains",
   ))
-  assert !service.valid_request(service.RequestConfig("GET", "{}", "", ""))
-  assert !service.valid_request(service.RequestConfig("HEAD", "", "", "ok"))
-  assert !service.valid_request(service.RequestConfig("DELETE", "", "", ""))
+  assert !service.valid_request(service.RequestConfig(
+    "GET",
+    "{}",
+    "",
+    "",
+    "contains",
+  ))
+  assert !service.valid_request(service.RequestConfig(
+    "HEAD",
+    "",
+    "",
+    "ok",
+    "contains",
+  ))
+  assert !service.valid_request(service.RequestConfig(
+    "DELETE",
+    "",
+    "",
+    "",
+    "contains",
+  ))
   assert !service.valid_request(service.RequestConfig(
     "POST",
     "",
     "text/plain\r\nAuthorization:",
     "",
+    "contains",
+  ))
+}
+
+pub fn json_assertion_config_validation_test() {
+  assert service.valid_request(service.RequestConfig(
+    "GET",
+    "",
+    "",
+    "{\"healthy\":true}",
+    "json_fields",
+  ))
+  assert !service.valid_request(service.RequestConfig(
+    "GET",
+    "",
+    "",
+    "[true]",
+    "json_fields",
+  ))
+  assert !service.valid_request(service.RequestConfig(
+    "GET",
+    "",
+    "",
+    "",
+    "json_fields",
+  ))
+  assert !service.valid_request(service.RequestConfig(
+    "GET",
+    "",
+    "",
+    "{",
+    "json_fields",
+  ))
+  assert !service.valid_request(service.RequestConfig(
+    "HEAD",
+    "",
+    "",
+    "{}",
+    "json_fields",
+  ))
+  assert !service.valid_request(service.RequestConfig(
+    "HEAD",
+    "",
+    "",
+    "",
+    "json_fields",
+  ))
+  assert !service.valid_request(service.RequestConfig(
+    "GET",
+    "",
+    "",
+    "{}",
+    "unknown",
   ))
 }
