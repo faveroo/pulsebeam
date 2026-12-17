@@ -1,11 +1,12 @@
 import gleam/dynamic/decode
 import gleam/list
-import gleam/option.{type Option}
+import gleam/option.{type Option, None, Some}
 import gleam/result
 import gleam/time/timestamp.{type Timestamp}
 import pog
 import pulsebeam/infrastructure/postgres/metrics_repository
 import pulsebeam/metrics
+import pulsebeam/monitor_freshness
 import pulsebeam/repository/persistence_error.{
   type PersistenceError, ConnectionFailed, InvalidPersistedData, NotFound,
   QueryFailed,
@@ -21,6 +22,7 @@ pub type PublicService {
     enabled: Bool,
     latest: Option(String),
     last_checked_at: Option(Timestamp),
+    stale: Bool,
   )
 }
 
@@ -61,7 +63,7 @@ pub const history_limit = 100
 const service_projection =
   "
     SELECT s.id::text, s.name, s.enabled, checked.status,
-      (EXTRACT(EPOCH FROM checked.checked_at) * 1000000)::bigint
+      (EXTRACT(EPOCH FROM checked.checked_at) * 1000000)::bigint, s.interval_seconds
     FROM services AS s
     LEFT JOIN LATERAL (
       SELECT sc.status, sc.checked_at FROM service_checks AS sc
@@ -71,7 +73,7 @@ const service_projection =
     WHERE s.visibility = 'community'
 "
 
-fn service_decoder() -> decode.Decoder(PublicService) {
+fn service_decoder(as_of: Timestamp) -> decode.Decoder(PublicService) {
   use id <- decode.field(0, decode.string)
   use name <- decode.field(1, decode.string)
   use enabled <- decode.field(2, decode.bool)
@@ -80,7 +82,19 @@ fn service_decoder() -> decode.Decoder(PublicService) {
     4,
     decode.optional(pog.timestamp_decoder()),
   )
-  decode.success(PublicService(id, name, enabled, latest, last_checked_at))
+  use interval_seconds <- decode.field(5, decode.int)
+  let stale = case last_checked_at {
+    Some(at) -> monitor_freshness.is_stale(interval_seconds, at, as_of)
+    None -> False
+  }
+  decode.success(PublicService(
+    id,
+    name,
+    enabled,
+    latest,
+    last_checked_at,
+    stale,
+  ))
 }
 
 fn check_decoder() -> decode.Decoder(Check) {
@@ -113,7 +127,7 @@ pub fn catalog(
       |> pog.parameter(pog.timestamp(as_of))
       |> pog.parameter(pog.int(page_size + 1))
       |> pog.parameter(pog.int({ page - 1 } * page_size))
-      |> pog.returning(service_decoder())
+      |> pog.returning(service_decoder(as_of))
       |> pog.execute(database)
       |> result.map(fn(returned) {
         Page(
@@ -134,7 +148,7 @@ fn public_service(
     pog.query(service_projection <> " AND s.id = $2::uuid")
     |> pog.parameter(pog.timestamp(as_of))
     |> pog.parameter(pog.text(service.service_id_to_string(id)))
-    |> pog.returning(service_decoder())
+    |> pog.returning(service_decoder(as_of))
 
   case pog.execute(query, database) {
     Ok(pog.Returned(rows: [entry], ..)) -> Ok(entry)

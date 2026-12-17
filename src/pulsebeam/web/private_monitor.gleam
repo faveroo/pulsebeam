@@ -8,6 +8,7 @@ import gleam/time/timestamp.{type Timestamp}
 import pog
 import pulsebeam/infrastructure/postgres/metrics_repository
 import pulsebeam/infrastructure/postgres/service_check_repository as checks
+import pulsebeam/monitor_freshness
 import pulsebeam/service.{type Service}
 import pulsebeam/service_check.{type ServiceCheck}
 import pulsebeam/uptime
@@ -32,10 +33,14 @@ pub fn state(
     False, _ -> Paused
     True, None -> NoData
     True, Some(check) -> {
-      // Allow at least one missed interval and 60 seconds of scheduling grace.
-      let threshold = service.interval_seconds(config) * 2 + 60
-      let age = duration.to_seconds(timestamp.difference(check.checked_at, at))
-      case age >. int.to_float(threshold), check.status {
+      case
+        monitor_freshness.is_stale(
+          service.interval_seconds(config),
+          check.checked_at,
+          at,
+        ),
+        check.status
+      {
         True, _ -> Stale
         False, service_check.Up -> Up
         False, service_check.Down -> Down

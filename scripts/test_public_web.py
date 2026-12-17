@@ -23,7 +23,7 @@ if any(urllib.parse.urlsplit(url).path != "/pulsebeam_test" for url in (writer, 
 if writer == reader:
     raise SystemExit("The web role must be separate from the fixture writer.")
 
-public_id, private_id, missing_id, healthy_id = (str(uuid.uuid4()) for _ in range(4))
+public_id, private_id, missing_id, healthy_id, stale_id, stale_down_id, paused_id, empty_id = (str(uuid.uuid4()) for _ in range(8))
 
 
 def psql(url, sql):
@@ -67,6 +67,9 @@ def request(host, path, expected, method="GET"):
 def test(host):
     html_catalog = request(host, "/status", 200)
     assert "Service status" in html_catalog
+    assert "<html lang=en>" in html_catalog
+    assert "href='/status' aria-current='location'" in html_catalog
+    assert "href='/status' aria-current='location'" in request(host, "/status/" + stale_id, 200)
     assert request(host, "/", 200) == html_catalog == request(host, "/services", 200)
     assert "&lt;Probe &amp; Co&gt;" in html_catalog and "<Probe & Co>" not in html_catalog
     assert "private-hidden-web-fixture" not in html_catalog
@@ -93,6 +96,29 @@ def test(host):
     catalog = json.loads(request(host, "/api/v1/services", 200))
     assert public_id in {entry["id"] for entry in catalog["services"]}
     assert private_id not in {entry["id"] for entry in catalog["services"]}
+    services = {entry["id"]: entry for entry in catalog["services"]}
+    assert services[healthy_id]["status"] == "up"
+    assert services[healthy_id]["freshness"] == "fresh"
+    assert services[healthy_id]["last_observed_status"] == "up"
+    for id, previous in ((stale_id, "up"), (stale_down_id, "down")):
+        stale = services[id]
+        assert stale["status"] == "unknown", stale
+        assert stale["freshness"] == "stale"
+        assert stale["last_observed_status"] == previous
+        assert "interval_seconds" not in stale
+        card = html_catalog.split(f"href='/status/{id}'", 1)[1].split("</li>", 1)[0]
+        assert "status-stale" in card and "Last result:" in card
+        stale_detail = request(host, "/status/" + id, 200)
+        header = stale_detail.split("class='service-meta'", 1)[1].split("</div>", 1)[0]
+        assert "status-stale" in header and "Last result:" in header
+        report = json.loads(request(host, "/api/v1/services/" + id, 200))
+        assert report["service"] == stale
+        assert report["history"][0]["status"] == previous
+    assert services[paused_id]["status"] == "paused"
+    assert services[paused_id]["freshness"] == "paused"
+    assert services[empty_id]["status"] == "unknown"
+    assert services[empty_id]["freshness"] == "no_data"
+    assert services[empty_id]["last_observed_status"] is None
 
     api = "/api/v1/services/"
     html = "/services/"
@@ -135,12 +161,20 @@ def main():
                 INSERT INTO services (id,name,url,expected_status,interval_seconds,visibility) VALUES
                 ('{public_id}','<Probe & Co>','https://example.invalid/no-public-url-data',200,60,'community'),
                 ('{private_id}','private-hidden-web-fixture','https://example.invalid/forbidden',200,60,'private'),
-                ('{healthy_id}','A healthy fixture','https://example.invalid/healthy',200,60,'community');
+                ('{healthy_id}','A healthy fixture','https://example.invalid/healthy',200,60,'community'),
+                ('{stale_id}','A stale Up fixture','https://example.invalid/stale',200,60,'community'),
+                ('{stale_down_id}','A stale Down fixture','https://example.invalid/stale-down',200,60,'community'),
+                ('{paused_id}','Paused stale fixture','https://example.invalid/paused',200,60,'community'),
+                ('{empty_id}','Empty fixture','https://example.invalid/empty',200,60,'community');
+                UPDATE services SET enabled=false WHERE id='{paused_id}';
                 INSERT INTO service_checks (service_id,checked_at,status,http_status,latency_ms) VALUES
                 ('{public_id}',now()-interval '2 minutes','up',200,40),
                 ('{public_id}',now()-interval '1 minute','down',503,80),
                 ('{private_id}',now()-interval '1 minute','up',200,99),
-                ('{healthy_id}',now()-interval '1 minute','up',200,50);
+                ('{healthy_id}',now()-interval '1 minute','up',200,50),
+                ('{stale_id}',now()-interval '6 minutes','up',200,55),
+                ('{stale_down_id}',now()-interval '6 minutes','down',503,60),
+                ('{paused_id}',now()-interval '6 minutes','up',200,62);
                 """
             )
             server = subprocess.Popen(
@@ -172,8 +206,8 @@ def main():
                 server.wait(timeout=10)
             run_sql(
                 f"""
-                DELETE FROM service_checks WHERE service_id IN ('{public_id}','{private_id}','{healthy_id}');
-                DELETE FROM services WHERE id IN ('{public_id}','{private_id}','{healthy_id}');
+                DELETE FROM service_checks WHERE service_id IN ('{public_id}','{private_id}','{healthy_id}','{stale_id}','{stale_down_id}','{paused_id}','{empty_id}');
+                DELETE FROM services WHERE id IN ('{public_id}','{private_id}','{healthy_id}','{stale_id}','{stale_down_id}','{paused_id}','{empty_id}');
                 """
             )
 

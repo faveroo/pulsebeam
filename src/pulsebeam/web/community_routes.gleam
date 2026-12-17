@@ -115,8 +115,9 @@ fn public_thread(
         Error(_) ->
           "<p><a href='/login'>Entre para seguir este serviço.</a></p>"
       }
-      render.html_for(
+      render.html_for_area(
         True,
+        render.PublicPortuguese,
         200,
         "Incidentes e acompanhamento",
         "<a class='backlink' href='/status/"
@@ -414,11 +415,12 @@ fn admin_page(db, session, page, social_enabled) -> WebResponse {
           <> " "
           <> admin_link(page + 1, "Próxima")
       }
-      render.html_for(
+      render.html_for_area(
         True,
+        render.PublicPortuguese,
         200,
         "Administração",
-        "<h2>Publicar serviço</h2>"
+        "<h1>Administração</h1><h2>Publicar serviço</h2>"
           <> form_start("/admin/publish", session)
           <> settings_inputs("", "", 200, 60, True)
           <> "<button>Publicar</button></form><h2>Catálogo</h2><ul>"
