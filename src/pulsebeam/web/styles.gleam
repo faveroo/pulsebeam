@@ -192,4 +192,17 @@ input[type=checkbox]{accent-color:var(--teal)}
 .monitor-empty p{color:var(--muted)}
 @media(max-width:64rem){.monitor-summary{grid-template-columns:repeat(3,minmax(0,1fr))}.monitor-row{grid-template-columns:minmax(0,1fr) auto;gap:.6rem}.monitor-row .monitor-readouts{grid-row:2;grid-column:1/-1}.monitor-row>.pb-icon{grid-row:1;grid-column:2}.monitor-detail .monitor-readouts{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:35rem){.monitor-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.monitor-row{padding:.65rem}.monitor-readouts{grid-template-columns:repeat(2,minmax(0,1fr))}.monitor-row .monitor-readouts>div:last-child{grid-column:1/-1}.monitor-detail .monitor-readouts{grid-template-columns:repeat(2,minmax(0,1fr))}.monitor-kpis{grid-template-columns:1fr}.monitor-kpis>div{padding:.5rem .65rem}}
+
+/* Request configuration follows the chosen method, with usable HTML fallback. */
+fieldset{min-width:0;border:1px solid var(--line);border-radius:8px;padding:.9rem;margin:1rem 0}
+legend{font-weight:700;padding:0 .4rem}
+.field select{font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--edge);border-radius:8px;padding:.55rem .65rem;width:100%;min-width:0;max-width:36rem}
+fieldset label[hidden]{display:none}
+fieldset label:has(input[type=checkbox]){font-size:.86rem;line-height:1.45;display:flex;align-items:flex-start;gap:.5rem;color:var(--ink)}
+fieldset label[hidden]:has(input[type=checkbox]){display:none}
+fieldset input[type=checkbox]{margin-top:.2rem;flex-shrink:0}
+.method-chip{color:var(--muted);background:var(--subtle);border:1px solid var(--line);font:600 .74rem ui-monospace,monospace;padding:.1rem .4rem;border-radius:.3rem}
+.monitor-endpoint{display:grid;gap:.25rem;margin-top:.9rem}
+.monitor-endpoint span{font-size:.8rem;color:var(--muted)}
+.monitor-endpoint code{overflow-wrap:anywhere;font-size:.86rem;color:var(--ink)}
 "

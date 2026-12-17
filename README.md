@@ -67,6 +67,17 @@ Both experiences use the same monitoring history; private services only appear i
 
 ## What is implemented
 
+### Private HTTP monitors and operational dashboard
+
+- Problems and stale observations appear first, with the latest HTTP result,
+  latency, check time and a specific diagnostic.
+- Private service details show 24-hour uptime, mean latency and a trend of
+  recent checks, including a timestamped history.
+- Configure GET, HEAD or POST, an optional POST payload and Content-Type,
+  expected HTTP status and an optional literal response-content assertion.
+- POST monitors repeat automatically and require explicit authorization.
+  See [Custom HTTP monitors](docs/http-monitors.md) for limits and safe setup.
+
 ### Monitoring core (v0.1 — completed)
 
 - Service creation, validation, stable identity, visibility (Community/Private), and enabled state.

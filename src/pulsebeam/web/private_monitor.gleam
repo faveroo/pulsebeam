@@ -196,7 +196,9 @@ pub fn dashboard(
       <> service.service_id_to_string(service.id(config))
       <> "'><div class='monitor-primary'><strong>"
       <> render.escape(service.name(config))
-      <> "</strong>"
+      <> "</strong><span class='method-chip'>"
+      <> service.request_config(config).method
+      <> "</span>"
       <> render.status_badge(label(current))
       <> "<small>"
       <> state_note(current, latest)
@@ -315,6 +317,7 @@ pub fn detail(db: pog.Connection, config: Service, at: Timestamp) -> String {
   <> render.status_badge(label(current))
   <> "</header><dl class='monitor-readouts'>"
   <> observation(latest)
+  <> readout("Método atual", service.request_config(config).method)
   <> readout(
     "HTTP esperado (configuração atual)",
     int.to_string(service.expected_status(config)),
@@ -323,7 +326,14 @@ pub fn detail(db: pog.Connection, config: Service, at: Timestamp) -> String {
     "Intervalo atual",
     int.to_string(service.interval_seconds(config)) <> " s",
   )
-  <> "</dl></section><section class='card'><h2>Desempenho nas últimas 24h</h2>"
+  <> "</dl><p class='monitor-endpoint'><span>Endpoint</span><code>"
+  <> render.escape(service.url(config))
+  <> "</code></p><p class='muted'>"
+  <> case service.request_config(config).expected_body {
+    "" -> "Validação do código HTTP."
+    _ -> "Validação do código HTTP e do conteúdo esperado."
+  }
+  <> "</p></section><section class='card'><h2>Desempenho nas últimas 24h</h2>"
   <> report
   <> recent
   <> "</section>"
