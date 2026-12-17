@@ -279,9 +279,22 @@ fn catalog_json(catalog: Page, page: Int) {
   )
 }
 
+fn catalog_priority(entry: PublicService) -> Int {
+  case status(entry) {
+    "down" -> 0
+    "unknown" -> 1
+    "up" -> 2
+    _ -> 3
+  }
+}
+
 fn catalog_html(catalog: Page, page: Int) {
+  let ordered =
+    list.sort(catalog.services, fn(a, b) {
+      int.compare(catalog_priority(a), catalog_priority(b))
+    })
   let rows =
-    list.map(catalog.services, fn(entry) {
+    list.map(ordered, fn(entry) {
       let last = case entry.last_checked_at {
         Some(at) -> "Checked " <> friendly_utc(at) <> " UTC"
         None -> "No observations yet"
@@ -328,7 +341,7 @@ fn catalog_html(catalog: Page, page: Int) {
     _ -> "<ul class='card-grid'>" <> rows <> "</ul>"
   }
   let summaries =
-    list.map(["up", "down", "paused", "unknown"], fn(state) {
+    list.map(["down", "unknown", "up", "paused"], fn(state) {
       let total =
         list.count(catalog.services, fn(service) { status(service) == state })
       "<div>"
@@ -346,7 +359,7 @@ fn catalog_html(catalog: Page, page: Int) {
       <> icons.svg(icons.Grid)
       <> "Public monitoring</p>"
       <> "<h1>Service status</h1><p class='lead'>Availability and response times for operator-approved services.</p></div></header>"
-      <> "<h2 id='catalog-title'>Services on this page</h2><div class='catalog-summary' aria-labelledby='catalog-title'>"
+      <> "<h2 id='catalog-title'>Services on this page</h2><p class='muted catalog-order'>Failures and missing observations appear first on each page.</p><div class='catalog-summary' aria-labelledby='catalog-title'>"
       <> summaries
       <> "</div>"
       <> listing

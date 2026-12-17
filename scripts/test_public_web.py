@@ -23,7 +23,7 @@ if any(urllib.parse.urlsplit(url).path != "/pulsebeam_test" for url in (writer, 
 if writer == reader:
     raise SystemExit("The web role must be separate from the fixture writer.")
 
-public_id, private_id, missing_id = (str(uuid.uuid4()) for _ in range(3))
+public_id, private_id, missing_id, healthy_id = (str(uuid.uuid4()) for _ in range(4))
 
 
 def psql(url, sql):
@@ -71,10 +71,12 @@ def test(host):
     assert "&lt;Probe &amp; Co&gt;" in html_catalog and "<Probe & Co>" not in html_catalog
     assert "private-hidden-web-fixture" not in html_catalog
     assert "class='service-card'" in html_catalog
+    assert html_catalog.index(f"href='/status/{public_id}'") < html_catalog.index(f"href='/status/{healthy_id}'")
     assert "class='pb-icon' aria-hidden='true'" in html_catalog
     assert "prefers-reduced-motion:reduce" in html_catalog
-    assert "prefers-color-scheme:dark" in html_catalog
-    assert "<label for='theme-control'>Theme</label>" in html_catalog
+    assert "color-scheme:dark" in html_catalog
+    assert "color-scheme:light" not in html_catalog
+    assert "theme-control" not in html_catalog and "pulsebeam.theme" not in html_catalog
     for state, label, drawing in (
         ("up", "Up", "M12 20V4"),
         ("down", "Down", "M12 4v16"),
@@ -132,11 +134,13 @@ def main():
                 f"""
                 INSERT INTO services (id,name,url,expected_status,interval_seconds,visibility) VALUES
                 ('{public_id}','<Probe & Co>','https://example.invalid/no-public-url-data',200,60,'community'),
-                ('{private_id}','private-hidden-web-fixture','https://example.invalid/forbidden',200,60,'private');
+                ('{private_id}','private-hidden-web-fixture','https://example.invalid/forbidden',200,60,'private'),
+                ('{healthy_id}','A healthy fixture','https://example.invalid/healthy',200,60,'community');
                 INSERT INTO service_checks (service_id,checked_at,status,http_status,latency_ms) VALUES
                 ('{public_id}',now()-interval '2 minutes','up',200,40),
                 ('{public_id}',now()-interval '1 minute','down',503,80),
-                ('{private_id}',now()-interval '1 minute','up',200,99);
+                ('{private_id}',now()-interval '1 minute','up',200,99),
+                ('{healthy_id}',now()-interval '1 minute','up',200,50);
                 """
             )
             server = subprocess.Popen(
@@ -168,8 +172,8 @@ def main():
                 server.wait(timeout=10)
             run_sql(
                 f"""
-                DELETE FROM service_checks WHERE service_id IN ('{public_id}','{private_id}');
-                DELETE FROM services WHERE id IN ('{public_id}','{private_id}');
+                DELETE FROM service_checks WHERE service_id IN ('{public_id}','{private_id}','{healthy_id}');
+                DELETE FROM services WHERE id IN ('{public_id}','{private_id}','{healthy_id}');
                 """
             )
 
