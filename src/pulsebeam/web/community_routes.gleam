@@ -14,6 +14,7 @@ import pulsebeam/infrastructure/postgres/community_content_repository as social
 import pulsebeam/infrastructure/postgres/incidents_repository as incidents
 import pulsebeam/infrastructure/postgres/public_services
 import pulsebeam/private_endpoint
+import pulsebeam/repository/persistence_error
 import pulsebeam/service
 import pulsebeam/web/account_routes.{
   type Config, type WebRequest, type WebResponse, authorization, button_form,
@@ -207,7 +208,12 @@ fn write_thread(
             "favorite" ->
               case incidents.favorite(db, actor, id) {
                 Ok(_) -> redirect(back)
-                Error(_) -> error_response(404, "Serviço não encontrado.")
+                Error(persistence_error.Conflict) ->
+                  error_response(409, "Limite de 100 favoritos atingido.")
+                Error(persistence_error.NotFound) ->
+                  error_response(404, "Serviço não encontrado.")
+                Error(_) ->
+                  error_response(503, "Não foi possível salvar o favorito.")
               }
             "unfavorite" ->
               case incidents.unfavorite(db, actor, id) {
@@ -293,6 +299,11 @@ fn admin_action(
                                 409,
                                 "URL já cadastrada ou publicação não autorizada.",
                               )
+                            Error(catalog_admin.ActiveLimitReached) ->
+                              error_response(
+                                409,
+                                "Limite de 64 serviços ativos atingido. Pause outro serviço antes de publicar.",
+                              )
                             Error(_) ->
                               error_response(
                                 503,
@@ -315,6 +326,11 @@ fn admin_action(
                 }
                 case response {
                   Ok(_) -> redirect("/admin")
+                  Error(catalog_admin.ActiveLimitReached) ->
+                    error_response(
+                      409,
+                      "Limite de 64 serviços ativos atingido. Pause outro serviço antes de ativar.",
+                    )
                   Error(_) ->
                     error_response(
                       404,

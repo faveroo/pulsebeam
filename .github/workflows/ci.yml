@@ -45,6 +45,19 @@ jobs:
           for migration in db/migrations/*.sql; do
             psql "$PULSEBEAM_DATABASE_URL" -v ON_ERROR_STOP=1 -f "$migration"
           done
+      - name: Verify upgrade from legacy provenance and over-cap data
+        env:
+          PULSEBEAM_UPGRADE_DATABASE_URL: postgres://pulsebeam:pulsebeam@127.0.0.1:5432/pulsebeam_upgrade_test?sslmode=disable
+        run: |
+          set -eu
+          psql "$PULSEBEAM_DATABASE_URL" -v ON_ERROR_STOP=1 -c 'CREATE DATABASE pulsebeam_upgrade_test'
+          for migration in db/migrations/000[1-9]_*.sql db/migrations/0010_*.sql; do
+            psql "$PULSEBEAM_UPGRADE_DATABASE_URL" -v ON_ERROR_STOP=1 -f "$migration"
+          done
+          psql "$PULSEBEAM_UPGRADE_DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/test_managed_migration.sql
+          psql "$PULSEBEAM_UPGRADE_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0011_managed_egress.sql
+          psql "$PULSEBEAM_UPGRADE_DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/test_resource_limits_migration.sql
+          psql "$PULSEBEAM_DATABASE_URL" -v ON_ERROR_STOP=1 -c 'DROP DATABASE pulsebeam_upgrade_test'
       - run: gleam format --check
       - run: gleam check
       - run: gleam test

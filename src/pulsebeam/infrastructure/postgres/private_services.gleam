@@ -29,6 +29,7 @@ pub type Error {
   TokenKeyUnavailable
   EndpointNotAllowed
   LimitReached
+  ActiveLimitReached
   NotFound
   DatabaseFailure
 }
@@ -227,6 +228,8 @@ pub fn create_owned(
         |> pog.execute(tx)
       {
         Ok(pog.Returned(rows: [config], ..)) -> Ok(config)
+        Error(pog.ConstraintViolated(_, "pulsebeam_active_service_limit", _)) ->
+          Error(ActiveLimitReached)
         _ -> Error(DatabaseFailure)
       }
     })
@@ -300,6 +303,8 @@ pub fn update_owned(
       {
         Ok(pog.Returned(rows: [config], ..)) -> Ok(config)
         Ok(pog.Returned(rows: [], ..)) -> Error(NotFound)
+        Error(pog.ConstraintViolated(_, "pulsebeam_active_service_limit", _)) ->
+          Error(ActiveLimitReached)
         _ -> Error(DatabaseFailure)
       }
     })

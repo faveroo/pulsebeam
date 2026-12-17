@@ -19,7 +19,7 @@ BEGIN
     UPDATE public.monitor_admission_count SET active = active + 1
     WHERE singleton AND active < 64;
     IF NOT FOUND THEN
-      RAISE EXCEPTION 'Active service limit (64) reached' USING ERRCODE = '23514';
+      RAISE EXCEPTION 'Active service limit (64) reached' USING ERRCODE = '23514', CONSTRAINT = 'pulsebeam_active_service_limit', DETAIL = 'Configured active service budget reached';
     END IF;
   ELSIF old_active AND NOT new_active THEN
     UPDATE public.monitor_admission_count SET active = active - 1 WHERE singleton;
@@ -54,7 +54,7 @@ BEGIN
     UPDATE public.favorite_admission_count SET favorites = favorites + 1
     WHERE user_id = NEW.user_id AND favorites < 100;
     IF NOT FOUND THEN
-      RAISE EXCEPTION 'Favorite limit (100) reached' USING ERRCODE = '23514';
+      RAISE EXCEPTION 'Favorite limit (100) reached' USING ERRCODE = '23514', CONSTRAINT = 'pulsebeam_favorite_limit', DETAIL = 'Configured favorite budget reached';
     END IF;
   END IF;
   RETURN NULL;

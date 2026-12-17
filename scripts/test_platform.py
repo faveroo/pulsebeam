@@ -256,6 +256,20 @@ def main():
         admin_csrf = csrf(admin.call("/admin", 200))
         public_config = dict(name=label, url=target, status="200", interval="60", csrf=admin_csrf)
         admin.call("/admin/publish", 400, {**public_config, "bearer_token": "fixture-public-token"})
+        # Reaching installation capacity is an actionable conflict, not a server failure.
+        cap_label = "capacity fixture " + prefix
+        sql(f"""
+            INSERT INTO services(id,name,url,expected_status,interval_seconds,enabled,visibility)
+            SELECT gen_random_uuid(),'{cap_label}','https://example.invalid/capacity',200,60,true,'private'
+            FROM generate_series(1, GREATEST(0, 64-(SELECT count(*)::int FROM services WHERE enabled)));
+        """)
+        try:
+            exhausted = alice.call("/my/new", 409, {**config, "name": "Extra monitored service", "csrf": acsrf})
+            assert "Limite de 64 serviços ativos" in exhausted and "Extra monitored service" in exhausted
+            exhausted_admin = admin.call("/admin/publish", 409, public_config)
+            assert "Limite de 64 serviços ativos" in exhausted_admin
+        finally:
+            sql(f"DELETE FROM services WHERE name='{cap_label}';")
         admin.call("/admin/publish", 303, public_config)
         admin.call("/admin/publish", 409, public_config)
         public_id = sql(f"SELECT id FROM services WHERE name='{label}';")
@@ -266,6 +280,23 @@ def main():
         assert target not in anon.call(details, 200)
         assert "health" in anon.call(details, 200)
         alice.call(community + "/favorite", 303, {"csrf": acsrf})
+        favorite_label = "favorite fixture " + prefix
+        sql(f"""
+            INSERT INTO services(id,name,url,expected_status,interval_seconds,enabled,visibility)
+            SELECT gen_random_uuid(),'{favorite_label}','https://example.invalid/favorite',200,60,false,'community'
+            FROM generate_series(1,100);
+        """)
+        try:
+            sql(f"""
+                INSERT INTO service_favorites(user_id,service_id)
+                SELECT u.id,s.id FROM users u,services s WHERE u.username='{names[0]}' AND s.name='{favorite_label}'
+                ORDER BY s.id LIMIT 99;
+            """)
+            target_id = sql(f"SELECT s.id FROM services s WHERE s.name='{favorite_label}' AND NOT EXISTS(SELECT 1 FROM service_favorites f WHERE f.service_id=s.id) LIMIT 1")
+            capped = alice.call(f"/community/{target_id}/favorite", 409, {"csrf": acsrf})
+            assert "Limite de 100 favoritos" in capped
+        finally:
+            sql(f"DELETE FROM service_favorites WHERE service_id IN (SELECT id FROM services WHERE name='{favorite_label}'); DELETE FROM services WHERE name='{favorite_label}';")
         alice.call(community + "/comment", 303, {"csrf": acsrf, "body": "<script>text</script>"})
         alice.call(community + "/report", 303, {"csrf": acsrf})
         alice.call(community + "/report", 429, {"csrf": acsrf})

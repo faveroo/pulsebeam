@@ -1168,6 +1168,8 @@ fn private_service_error(error: private_services.Error, form: Form) -> String {
         False -> monitor_settings_error(form)
       }
     private_services.LimitReached -> "Limite de 25 serviços privados atingido."
+    private_services.ActiveLimitReached ->
+      "Limite de 64 serviços ativos atingido. Pause outro serviço ou salve este como pausado."
     private_services.DatabaseFailure ->
       "Não foi possível salvar agora. Tente novamente."
     private_services.NotFound -> "Serviço não encontrado."
@@ -1177,6 +1179,7 @@ fn private_service_error(error: private_services.Error, form: Form) -> String {
 fn monitor_error_status(error: private_services.Error) -> Int {
   case error {
     private_services.DatabaseFailure -> 503
+    private_services.ActiveLimitReached -> 409
     private_services.NotFound -> 404
     _ -> 400
   }
