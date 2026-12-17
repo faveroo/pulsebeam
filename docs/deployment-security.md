@@ -29,7 +29,7 @@ Never trust arbitrary forwarded IP headers.
 Managed requests use the exact approved HTTPS hostname list, address policy and
 pinned resolved destination with original TLS identity. Optional
 `PULSEBEAM_MANAGED_PRIVATE_CIDRS` entries explicitly permit only approved
-RFC1918/ULA ranges for intranet monitoring; keep empty for the public profile.
+RFC1918/ULA ranges for intranet monitoring; keep empty unless intentional intranet destinations are required.
 Changing policy requires restarting the monitor. An explicitly trusted
 operator-managed SQL row with `managed=false` is outside the web-managed
 provenance policy; only the database operator may set that field. All old
@@ -73,7 +73,9 @@ logs observed smoke-test memory use. Size under representative synthetic load,
 considering TLS, CPU, host memory, database connections and disk budget. Review
 restart and OOM logs rather than removing limits silently.
 
-Run one monitor per database, keep databases on private networks and protect
+Run one monitor per database; there is no leader election, durable queue for
+interrupted checks, or application-wide graceful shutdown. Keep databases on
+private networks and protect
 credentials/backups. Monitor volume usage. History retention is disabled by
 default; `PULSEBEAM_HISTORY_RETENTION_DAYS` optionally sets an explicit
 minimum of 220 days. Review backup and retention obligations before enabling

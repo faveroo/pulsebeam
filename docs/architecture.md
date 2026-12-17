@@ -4,7 +4,7 @@
 
 ## Architectural direction
 
-PulseBeam uses one shared Monitoring Engine for both public Community services and private My PulseBeam endpoints.
+PulseBeam uses one shared Monitoring Engine for private My PulseBeam endpoints and optional explicitly shared Status services. Both run within the same self-hosted installation.
 
 ```text
                     PulseBeam
@@ -13,7 +13,7 @@ PulseBeam uses one shared Monitoring Engine for both public Community services a
                        |
           +------------+------------+
           |                         |
-   Community Services         Private Services
+   Shared Status             Private Services
 ```
 
 ## Responsibility boundaries

@@ -15,7 +15,7 @@ These are repository-wide instructions for automated coding agents and contribut
 3. Measured performance and resource efficiency.
 4. Usability and visual polish within those constraints.
 
-Never weaken access controls, TLS, validation, cryptography, CSRF protection, CSP, isolation, redaction or tests to improve performance or make a feature easier. Never leak credentials or private data. Fail closed and report a blocker if a safe implementation cannot be verified. Preserve the private My Pulsebeam and explicitly shared Status boundaries and deployment profiles.
+Never weaken access controls, TLS, validation, cryptography, CSRF protection, CSP, isolation, redaction or tests to improve performance or make a feature easier. Never leak credentials or private data. Fail closed and report a blocker if a safe implementation cannot be verified. Preserve the private My Pulsebeam and explicitly shared Status boundaries and single self-hosted deployment.
 
 ## Working agreement
 

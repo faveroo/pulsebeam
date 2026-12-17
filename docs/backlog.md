@@ -1,6 +1,6 @@
 # Product Backlog
 
-This backlog records the initial epics, user stories, acceptance criteria, and delivery order for PulseBeam.
+This backlog records the initial epics, user stories, acceptance criteria, and delivery order for PulseBeam. Historical Community stories are now delivered through optional Status within the single self-hosted installation; My PulseBeam is the core experience.
 
 ## EPIC 01 — Monitoring Core
 

@@ -17,8 +17,7 @@ Save its output privately as `PULSEBEAM_TOKEN_KEY` in the deployment's secret
 environment (or untracked `.env.selfhost`). Both the web and the monitor must
 receive the **same** key. Keep it out of Git, logs, backups of the database
 and shared screenshots; back up the key separately in a restricted secret
-manager. Compose's self-hosted profile passes the variable to both containers
-and the hosted overlay inherits it. Apply the deployment configuration to
+manager. The self-hosted Compose stack passes the variable to both containers. Apply the deployment configuration to
 recreate web and monitor. An empty, malformed or absent key disables creation
 and replacement of bearer tokens, while existing authenticated monitors fail
 closed rather than emitting a request without authentication.

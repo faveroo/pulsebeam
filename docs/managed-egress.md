@@ -20,7 +20,7 @@ DNS failure or invalid policy fails closed.
 For intentional intranet monitoring, set
 `PULSEBEAM_MANAGED_PRIVATE_CIDRS` on the **monitor** to an explicit
 comma-separated list of canonical RFC1918/IPv6 ULA subnet CIDRs (e.g.
-`10.23.0.0/16,fd12:3456::/32`). Keep this empty for public deployments.
+`10.23.0.0/16,fd12:3456::/32`). Keep this empty unless intentional intranet monitoring is required.
 Only the configured subnets inside 10/8, 172.16/12, 192.168/16 and fc00::/7
 are eligible; broader/noncanonical/invalid or link-local entries deny the
 policy. The exact HTTPS hostname still must be approved. This does not

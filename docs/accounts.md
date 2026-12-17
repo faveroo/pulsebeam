@@ -19,7 +19,7 @@ methods, and verify the session-bound CSRF token on authenticated writes.
 Clear the cookie and revoke the session on logout. Run expired session cleanup
 periodically (`accounts.prune_expired` or an equivalent maintenance job).
 
-Registration is intended to be opt-in. On Internet-facing deployments,
+Registration is closed by default. Operators may temporarily enable local enrollment or opt into invitation-only HTTPS enrollment (which takes precedence over open registration). See [self-hosting](self-hosting.md#optional-invitation-only-enrollment). On Internet-facing deployments,
 enforce per-source request limits on login and registration at a trusted
 reverse proxy, and do not trust client-supplied forwarding headers. The account
 repository alone does not implement throttling. The monitoring runtime and web

@@ -33,7 +33,7 @@ def main():
         probe.bind(("127.0.0.1", 0))
         port = probe.getsockname()[1]
     local_origin = f"http://127.0.0.1:{port}"
-    hosted_origin = "https://pulsebeam.example.invalid"
+    secure_origin = "https://pulsebeam.example.invalid"
     origin = local_origin
     prefix = "test_" + uuid4().hex[:10]
     names = [prefix + suffix for suffix in ("a", "b", "admin")]
@@ -73,7 +73,7 @@ def main():
                 cookie = r.getheader("Set-Cookie")
                 if cookie:
                     assert "HttpOnly" in cookie and "SameSite=Lax" in cookie, cookie
-                    if origin == hosted_origin:
+                    if origin == secure_origin:
                         assert "; Secure" in cookie
                     self.cookie = cookie.split(";", 1)[0]
                 return r.status, body
@@ -104,7 +104,14 @@ def main():
         verify_credentials_error(rejected, "login", names[0], invalid_password, "Usuário ou senha inválidos.")
         for username in names:
             anon.call("/register", 303, dict(username=username, password=password))
-        sql(f"UPDATE users SET role='admin' WHERE username='{names[2]}';")
+        promote_admin(names[2])
+        assert sql(f"SELECT role FROM users WHERE username='{names[2]}'") == "admin"
+        promote_admin(names[2])  # idempotent
+        assert promote_admin(prefix + "missing", check=False).returncode != 0
+        if WEB_DB != WRITER:
+            denied = promote_admin(names[0], check=False, database=WEB_DB)
+            assert denied.returncode != 0 and "permission denied" in denied.stderr
+        assert sql(f"SELECT role FROM users WHERE username='{names[0]}'") == "member"
         blocked = anon.call("/login", 403, dict(username=names[0], password=password), own_origin=False)
         assert "Abrir formulário no endereço correto" in blocked
         assert f"href='{origin}/login'" in blocked
@@ -352,15 +359,16 @@ def main():
         """)
 
     @contextmanager
-    def app(status="", social="false", invite_only=False, registration=True, post=False, token_key=""):
+    def app(status="", social="false", invite_only=False, registration=True, post=False, token_key="", legacy=False, secure=None):
         nonlocal origin
-        origin = hosted_origin if invite_only else local_origin
+        origin = secure_origin if (invite_only if secure is None else secure) else local_origin
         with tempfile.TemporaryFile(mode="w+") as log:
             worker = subprocess.Popen(
                 ["gleam", "run", "-m", "pulsebeam/web_app"],
                 env={**os.environ, "PULSEBEAM_WEB_BIND": "127.0.0.1",
                      "PULSEBEAM_WEB_PORT": str(port), "PULSEBEAM_WEB_ORIGIN": origin,
                      "PULSEBEAM_WEB_DATABASE_URL": WEB_DB,
+                     "PULSEBEAM_HOSTED_ORIGIN": secure_origin if legacy else "",
                      "PULSEBEAM_REGISTRATION_OPEN": str(registration).lower(),
                      "PULSEBEAM_INVITE_ONLY": str(invite_only).lower(), "PULSEBEAM_MANAGED_HOSTS": host,
                      "PULSEBEAM_STATUS_ENABLED": status, "PULSEBEAM_STATUS_SOCIAL_ENABLED": social,
@@ -368,6 +376,12 @@ def main():
                 stdout=log, stderr=log, start_new_session=True,
             )
             try:
+                if legacy or (invite_only and origin == local_origin):
+                    assert worker.wait(timeout=35) != 0
+                    log.seek(0)
+                    assert ("Perfil antigo removido" if legacy else "HTTP loopback") in log.read()
+                    yield
+                    return
                 deadline = time.monotonic() + 35
                 while time.monotonic() < deadline and worker.poll() is None:
                     try:
@@ -388,6 +402,13 @@ def main():
                 worker.wait(timeout=8)
 
 
+    def promote_admin(username, check=True, database=WRITER):
+        return subprocess.run(
+            ["psql", "--dbname", database, "-XAtq", "-v", "ON_ERROR_STOP=1",
+             "-v", f"username={username}", "-f", "scripts/promote_admin.sql"],
+            text=True, capture_output=True, timeout=12, check=check,
+        )
+
     def issue_invite(username):
         return subprocess.check_output(
             ["psql", "--dbname", WRITER, "-XAtq", "-v", "ON_ERROR_STOP=1",
@@ -395,7 +416,7 @@ def main():
             text=True, timeout=12,
         ).strip()
 
-    def hosted_exercise():
+    def invite_exercise():
         anon = Client()
         assert label in anon.call("/", 200)
         assert label in anon.call("/api/v1/services", 200)
@@ -458,9 +479,21 @@ def main():
             anon = Client()
             anon.call("/register", 404)
             anon.call("/register", 404, {"username": names[0], "password": "Fixture pass 42!"})
+        # A removed profile marker must not allow implicit/open enrollment.
+        with app(status="false", registration=True, legacy=True):
+            pass
+        # Invitations require HTTPS even on loopback.
+        with app(status="false", registration=True, invite_only=True, secure=False):
+            pass
+        # Invite enrollment is independent of the optional shared Status surface.
+        with app(status="false", invite_only=True, registration=False):
+            anon = Client()
+            assert "Código do convite" in anon.call("/register", 200)
+            anon.call("/status", 404)
+            anon.call("/api/v1/services", 404)
         # Both flags intentionally enabled: invite-only must take precedence.
         with app(status="true", invite_only=True):
-            hosted_exercise()
+            invite_exercise()
         sql(f"DELETE FROM services WHERE name='Private {prefix}';")
         sql(f"DELETE FROM users WHERE username='{names[0]}';")
         with app(social="true"):
@@ -507,7 +540,7 @@ def main():
         clean()
         with app(status="true", social="true", post=True, token_key="01" * 32):
             exercise()
-        print("Platform HTTP smoke: private default, hosted invites, Status opt-in, legacy links, explicit override, social opt-in, authentication, ownership, incidents and moderation passed.")
+        print("Platform HTTP smoke: private default, optional private-instance invites, Status opt-in, legacy links, explicit override, social opt-in, authentication, ownership, incidents and moderation passed.")
     finally:
         sql(f"UPDATE status_upgrade_default SET was_published = {'true' if old_default == 't' else 'false'}")
         clean()

@@ -129,21 +129,18 @@ The credentials above are intended for local development only. Do not reuse them
 
 SQL migrations are stored in `db/migrations/`.
 
-Apply both migrations in order:
+Apply every migration in order to a fresh development database:
 
 ```bash
-docker exec -i pulsebeam-postgres \
-  psql -v ON_ERROR_STOP=1 -U pulsebeam -d pulsebeam \
-  < db/migrations/0001_create_services.sql
-
-docker exec -i pulsebeam-postgres \
-  psql -v ON_ERROR_STOP=1 -U pulsebeam -d pulsebeam \
-  < db/migrations/0002_create_service_checks.sql
+for migration in db/migrations/*.sql; do
+  docker exec -i pulsebeam-postgres \
+    psql -v ON_ERROR_STOP=1 -U pulsebeam -d pulsebeam < "$migration" || exit 1
+done
 ```
 
-The first migration creates `services`; the second creates `service_checks`, its service foreign key, outcome constraints, and history index. Run each migration **once** on a fresh database; there is no migration tracking or automatic replay yet.
-
-Migrations are currently applied manually. An automated migration runner has not been implemented.
+Run each migration only once. The manual development workflow does not
+track applied files; the separate [self-host stack](self-hosting.md) includes
+a tracked migration runner.
 
 ## Test Database
 
@@ -159,13 +156,10 @@ docker exec pulsebeam-postgres \
 Apply the same migrations to the test database, in order:
 
 ```bash
-docker exec -i pulsebeam-postgres \
-  psql -v ON_ERROR_STOP=1 -U pulsebeam -d pulsebeam_test \
-  < db/migrations/0001_create_services.sql
-
-docker exec -i pulsebeam-postgres \
-  psql -v ON_ERROR_STOP=1 -U pulsebeam -d pulsebeam_test \
-  < db/migrations/0002_create_service_checks.sql
+for migration in db/migrations/*.sql; do
+  docker exec -i pulsebeam-postgres \
+    psql -v ON_ERROR_STOP=1 -U pulsebeam -d pulsebeam_test < "$migration" || exit 1
+done
 ```
 
 Do not reapply these `CREATE TABLE` scripts to a database in which the tables already exist.
@@ -243,8 +237,9 @@ UPDATE services SET enabled = FALSE WHERE id = 'b66c18a0-3d4f-4da8-9873-ad423488
 UPDATE services SET enabled = TRUE WHERE id = 'b66c18a0-3d4f-4da8-9873-ad42348875d3';
 ```
 
-Only register trusted endpoints; explicit managed=false is an operator-only trust decision (see [managed egress](managed-egress.md)). Private visibility is metadata in this
-version; it does not enforce access control or restrict network reach.
+Only register trusted endpoints; explicit managed=false is an operator-only trust decision (see [managed egress](managed-egress.md)). For ownerless SQL-created services, there is no user-space owner. Private
+visibility restricts exposure through web routes, not network reach; use
+operator-approved destinations and independent egress controls.
 
 ## Code Formatting
 
