@@ -135,7 +135,7 @@ Monitoring check execution now uses explicit, replaceable Gleam function-record 
 - `monitoring/ports.gleam` declares `HttpTransport(get: fn(String) -> Result(Int, ServiceCheckError))` and `Clock(now: fn() -> Timestamp, monotonic_ms: fn() -> Int)`.
 - `monitoring/checker.gleam` orchestrates a check through these ports. It captures `checked_at` from wall-clock time and measures successful request latency by subtracting monotonic readings.
 - `service_check.from_result()` converts the HTTP result into a `ServiceCheck`, classifying a received HTTP status against the Service's configured expected status. A transport failure becomes `Failure(reason)`, `Down`, and `latency_ms: None`.
-- `infrastructure/http/transport.gleam` performs real HTTP with `gleam/httpc`, mapping transport errors into domain-owned `ServiceCheckError` values. An HTTP error status such as 503 is still an `Ok(503)` transport result; the domain classifies it separately.
+- `infrastructure/http/transport.gleam` performs real HTTP with the pinned Gun BEAM client and bounded flow-controlled response streaming, mapping transport errors into domain-owned `ServiceCheckError` values. An HTTP error status such as 503 is still an `Ok(503)` transport result; the domain classifies it separately.
 - `infrastructure/clock/system.gleam` supplies `timestamp.system_time` for calendar time and a small Erlang FFI adapter (`src/pulsebeam_clock_ffi.erl`) around `erlang:monotonic_time(millisecond)` for elapsed time.
 - `monitoring/live.gleam` composes the concrete adapters. Callers use `live.run(service)` for real checks or inject fake ports into `checker.run` for deterministic tests.
 
@@ -151,7 +151,7 @@ monitoring/live.run(service)
 Concrete adapters: infrastructure/http/transport + infrastructure/clock/system
 ```
 
-The domain does not import `gleam/httpc`, HTTP request builders, or a system clock. HTTP error mapping stays at the infrastructure boundary; classification stays in the domain.
+The domain does not import Gun, HTTP request builders, or a system clock. HTTP error mapping stays at the infrastructure boundary; classification stays in the domain.
 
 Unit tests in `test/service_check_test.gleam` and `test/monitoring_checker_test.gleam` run without network access or actual elapsed time. Infrastructure tests use `test/support/pulsebeam_http_server_ffi.erl` to serve HTTP responses on loopback without internet access, plus a separate clock test. The real HTTP integration suite still assumes port `127.0.0.1:1` refuses connections in one failure test; making that condition fully controlled is a possible test-hardening follow-up.
 

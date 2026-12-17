@@ -37,7 +37,9 @@ start(Token) ->
                                         _ -> false
                                     end
                                 end, HeaderLines),
-                                Status = case Auth of true -> "200 OK"; false -> "401 Unauthorized" end,
+                                HostLine = <<"host: localhost:", (integer_to_binary(Port))/binary>>,
+                                Authority = lists:any(fun(Line) -> string:lowercase(Line) =:= HostLine end, HeaderLines),
+                                Status = case Auth andalso Authority of true -> "200 OK"; false -> "401 Unauthorized" end,
                                 ssl:send(Socket, ["HTTP/1.1 ", Status, "\r\nContent-Length: 2\r\nConnection: close\r\n\r\nOK"]);
                             _ -> ok
                         end,

@@ -121,7 +121,7 @@ On `gleam run`, enabled services are reloaded from PostgreSQL and old history st
 - `HttpTransport` and `Clock` ports decouple monitoring execution from concrete network and time APIs.
 - `monitoring/checker.run()` coordinates checks with injected dependencies; `monitoring/live.run()` composes the real adapters.
 - `service_check.from_result()` handles HTTP outcomes and UP/DOWN classification without accessing the network or system clock.
-- The real HTTP adapter uses `gleam/httpc` and translates errors into domain error variants.
+- The real HTTP adapter uses Gun with bounded response streaming and translates errors into domain error variants.
 - `checked_at` uses calendar time; elapsed request latency uses a monotonic BEAM clock.
 - Unit tests use fake ports, while real HTTP integration tests use a local loopback test server rather than public internet services.
 
@@ -147,7 +147,7 @@ Use the web UI for the public catalog, owner-only dashboards, favorites, in-app 
 | Layer | Technology |
 | --- | --- |
 | Language / runtime | Gleam / Erlang OTP (BEAM) |
-| HTTP checks | `gleam_http`, `gleam_httpc`, replaceable transport port |
+| HTTP checks | `gleam_http`, Gun, replaceable transport port |
 | Database | PostgreSQL 17 |
 | Database client | `pog` |
 | Tests | `gleeunit` and PostgreSQL integration tests |
