@@ -106,3 +106,20 @@ pub fn oversized_unterminated_header_closes_connection_test() {
   let assert Ok(bytes) = sent(id)
   assert bytes < 262_144
 }
+
+pub fn continuous_drip_is_stopped_by_total_deadline_not_only_idle_timeout_test() {
+  let #(check, id) = run("chunked", 200, 65_536, 1000, 200, "GET", "x")
+  assert check.status == service_check.Down
+  assert check.outcome == service_check.HttpBodyUnavailable(200)
+  let assert Some(ms) = check.latency_ms
+  assert ms >= 11_000 && ms < 15_000
+  let assert Ok(bytes) = sent(id)
+  assert bytes < 65_536
+}
+
+pub fn response_redirect_is_observed_without_following_test() {
+  let #(check, id) = run("redirect", 302, 0, 0, 302, "GET", "")
+  assert check.status == service_check.Up
+  assert check.outcome == service_check.HttpResponse(302)
+  assert sent(id) == Ok(0)
+}

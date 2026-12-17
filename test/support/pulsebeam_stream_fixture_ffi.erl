@@ -32,6 +32,9 @@ sent(Id) ->
 
 status_line(Status) -> ["HTTP/1.1 ", integer_to_binary(Status), " Fixture\r\n"].
 
+reply(Socket, <<"redirect">>, Status, _, _) ->
+    gen_tcp:send(Socket, [status_line(Status), "Content-Length: 0\r\nLocation: /do-not-follow\r\nConnection: close\r\n\r\n"]),
+    0;
 reply(Socket, <<"slow_header">>, Status, _, Delay) ->
     timer:sleep(Delay),
     gen_tcp:send(Socket, [status_line(Status), "Content-Length: 0\r\nConnection: close\r\n\r\n"]),
