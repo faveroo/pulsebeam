@@ -116,6 +116,8 @@ jobs:
       - name: Probe HTTP and verify the monitor persists a check
         run: |
           curl --fail --silent --show-error --retry 15 --retry-delay 2 --retry-all-errors --max-time 5 http://127.0.0.1:18080/healthz
+          test "$(curl --silent --output /dev/null --write-out '%{http_code}' http://127.0.0.1:18080/status)" = 404
+          test "$(curl --silent --output /dev/null --write-out '%{http_code}' http://127.0.0.1:18080/register)" = 404
           docker compose -f compose.selfhost.yaml exec -T postgres psql -U pulsebeam -d pulsebeam -v ON_ERROR_STOP=1 <<'SQL'
           INSERT INTO services (id,name,url,expected_status,interval_seconds,visibility,managed)
           VALUES ('90cd57f9-856b-4d69-9d12-2c1a391d2596','Selfhost fixture','http://web:8080/healthz',200,1,'community',false);
@@ -128,26 +130,18 @@ jobs:
           exit 1
       - name: Test HTTPS ingress guardrails with synthetic local traffic
         run: sh scripts/test_nginx_guardrails.sh
-      - name: Check the official hosted profile starts with both surfaces
+      - name: Verify optional Status in the same self-hosted project
         env:
-          PULSEBEAM_HOSTED_ORIGIN: "https://pulsebeam.example.invalid"
-          PULSEBEAM_REGISTRATION_OPEN: "true"
-          PULSEBEAM_PORT: "18081"
+          PULSEBEAM_STATUS_ENABLED: "true"
         run: |
-          docker compose -f compose.selfhost.yaml -f compose.hosted.yaml up -d --build
-          curl --fail --silent --show-error --retry 15 --retry-delay 2 --retry-all-errors --max-time 5 http://127.0.0.1:18081/healthz
-          curl --fail --silent --show-error http://127.0.0.1:18081/api/v1/services > /dev/null
-          curl --fail --silent --show-error http://127.0.0.1:18081/register | grep -F 'Código do convite' > /dev/null
-          test "$(curl --silent --output /dev/null --write-out '%{http_code}' http://127.0.0.1:18081/my)" = 303
+          docker compose -f compose.selfhost.yaml up -d --no-deps web
+          curl --fail --silent --show-error --retry 15 --retry-delay 2 --retry-all-errors --max-time 5 http://127.0.0.1:18080/healthz
+          curl --fail --silent --show-error http://127.0.0.1:18080/api/v1/services | grep -F 'Selfhost fixture'
+          test "$(curl --silent --output /dev/null --write-out '%{http_code}' http://127.0.0.1:18080/register)" = 404
+          test "$(curl --silent --output /dev/null --write-out '%{http_code}' http://127.0.0.1:18080/my)" = 303
       - name: Show stack logs on failure
         if: failure()
         run: docker compose -f compose.selfhost.yaml logs --no-color
       - name: Remove disposable containers and volume
         if: always()
         run: docker compose -f compose.selfhost.yaml down -v
-      - name: Remove the disposable hosted stack
-        if: always()
-        env:
-          PULSEBEAM_HOSTED_ORIGIN: "https://pulsebeam.example.invalid"
-          PULSEBEAM_PORT: "18081"
-        run: docker compose -f compose.selfhost.yaml -f compose.hosted.yaml down -v

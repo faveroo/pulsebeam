@@ -46,6 +46,16 @@ fn settings(origin, secure) -> Config {
 }
 
 pub fn main() -> Nil {
+  case envoy.get("PULSEBEAM_HOSTED_ORIGIN") {
+    Ok(legacy) if legacy != "" ->
+      cli_args.fail(
+        "Perfil antigo removido. Configure PULSEBEAM_WEB_ORIGIN, PULSEBEAM_STATUS_ENABLED e as opções de cadastro explicitamente; remova PULSEBEAM_HOSTED_ORIGIN.",
+      )
+    _ -> run()
+  }
+}
+
+fn run() -> Nil {
   let host = result.unwrap(envoy.get("PULSEBEAM_WEB_BIND"), "127.0.0.1")
   let port = int.parse(result.unwrap(envoy.get("PULSEBEAM_WEB_PORT"), "8080"))
   case config(), envoy.get("PULSEBEAM_WEB_DATABASE_URL"), port {
