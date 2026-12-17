@@ -176,6 +176,45 @@ def main():
             assert reason in detail
         assert "Campos JSON diferentes do esperado" not in bob.call("/my", 200)
 
+        # Only synthetic credentials are used; they must never be echoed or
+        # stored in clear text, and edits must not silently retarget a token.
+        probe_token = "fixture-token-A"
+        malformed_token = "fixture-token-A\r\nX-Fake: injected"
+        invalid = alice.call(private, 400, {**json_config, "bearer_token": malformed_token})
+        assert "fixture-token-A" not in invalid and "X-Fake" not in invalid
+        alice.call(private, 303, {**json_config, "bearer_token": probe_token}, location=private)
+        cipher = sql(f"SELECT bearer_token_ciphertext FROM services WHERE id='{private_id}';")
+        assert cipher.startswith("v1:") and probe_token not in cipher
+        editor = alice.call(private, 200)
+        assert "Token configurado" in editor
+        token_input = re.search(r"<input[^>]+name='bearer_token'[^>]*>", editor)[0]
+        assert "type='password'" in token_input and " value=" not in token_input
+        assert probe_token not in editor and cipher not in editor
+        alice.call(private, 303, json_config, location=private)
+        assert cipher == sql(f"SELECT bearer_token_ciphertext FROM services WHERE id='{private_id}';")
+        changed_target = {**json_config, "url": target + "changed"}
+        denied = alice.call(private, 400, changed_target)
+        assert "remova ou substitua" in denied
+        assert cipher == sql(f"SELECT bearer_token_ciphertext FROM services WHERE id='{private_id}';")
+        assert probe_token not in denied and cipher not in denied
+        bob.call(private, 404, {**json_config, "csrf": bcsrf, "bearer_token": "fixture-unauthorized"})
+        assert cipher == sql(f"SELECT bearer_token_ciphertext FROM services WHERE id='{private_id}';")
+        alice.call(private, 303, {**changed_target, "bearer_token": "fixture-token-B"}, location=private)
+        rotated = sql(f"SELECT bearer_token_ciphertext FROM services WHERE id='{private_id}';")
+        assert rotated.startswith("v1:") and rotated != cipher
+        alice.call(private, 400, {**changed_target, "bearer_token": "fixture-token-C", "remove_bearer_token": "on"})
+        alice.call(private, 303, {**json_config, "remove_bearer_token": "on"}, location=private)
+        assert "t" == sql(f"SELECT bearer_token_ciphertext IS NULL FROM services WHERE id='{private_id}';")
+        # Combined percent-encoded limits are accepted without revealing tokens.
+        max_config = {**custom, "request_payload": "é" * 4000, "expected_body": "?" * 1024,
+                      "bearer_token": "+" * 4096, "confirm_post": "on"}
+        alice.call(private, 303, max_config, location=private)
+        editor = alice.call(private, 200)
+        assert "+" * 4096 not in editor and "Token configurado" in editor
+        assert "8000|1024|5503" == sql(
+            f"SELECT octet_length(request_payload),octet_length(expected_body),octet_length(bearer_token_ciphertext) FROM services WHERE id='{private_id}';")
+        alice.call(private, 303, {**json_config, "remove_bearer_token": "on"}, location=private)
+
         bob.call(private, 404)
         bob.call(private, 404, {**config, "csrf": bcsrf})
         anon.call("/api/v1/services/" + private_id, 404)
@@ -184,6 +223,7 @@ def main():
 
         admin_csrf = csrf(admin.call("/admin", 200))
         public_config = dict(name=label, url=target, status="200", interval="60", csrf=admin_csrf)
+        admin.call("/admin/publish", 400, {**public_config, "bearer_token": "fixture-public-token"})
         admin.call("/admin/publish", 303, public_config)
         admin.call("/admin/publish", 409, public_config)
         public_id = sql(f"SELECT id FROM services WHERE name='{label}';")
@@ -247,7 +287,7 @@ def main():
         """)
 
     @contextmanager
-    def app(status="", social="false", invite_only=False, registration=True, post=False):
+    def app(status="", social="false", invite_only=False, registration=True, post=False, token_key=""):
         nonlocal origin
         origin = hosted_origin if invite_only else local_origin
         with tempfile.TemporaryFile(mode="w+") as log:
@@ -259,7 +299,7 @@ def main():
                      "PULSEBEAM_REGISTRATION_OPEN": str(registration).lower(),
                      "PULSEBEAM_INVITE_ONLY": str(invite_only).lower(), "PULSEBEAM_MANAGED_HOSTS": host,
                      "PULSEBEAM_STATUS_ENABLED": status, "PULSEBEAM_STATUS_SOCIAL_ENABLED": social,
-                     "PULSEBEAM_POST_HOSTS": host if post else ""},
+                     "PULSEBEAM_POST_HOSTS": host if post else "", "PULSEBEAM_TOKEN_KEY": token_key},
                 stdout=log, stderr=log, start_new_session=True,
             )
             try:
@@ -330,6 +370,8 @@ def main():
         anon.call("/my/new", 303, {**config, "url": target})
         private_id = sql(f"SELECT id FROM services WHERE name='Private {prefix}'")
         anon.call(f"/my/{private_id}", 400, post)
+        denied = anon.call(f"/my/{private_id}", 400, {**config, "url": target, "bearer_token": "fixture-keyless"})
+        assert "Chave de criptografia indisponível" in denied and "fixture-keyless" not in denied
         Client().call(f"/status/{private_id}", 404)
         Client().call(f"/api/v1/services/{private_id}", 404)
         anon.call("/admin", 403)
@@ -398,7 +440,7 @@ def main():
                 Client().call(path, 404)
 
         clean()
-        with app(status="true", social="true", post=True):
+        with app(status="true", social="true", post=True, token_key="01" * 32):
             exercise()
         print("Platform HTTP smoke: private default, hosted invites, Status opt-in, legacy links, explicit override, social opt-in, authentication, ownership, incidents and moderation passed.")
     finally:

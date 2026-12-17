@@ -1,3 +1,4 @@
+import gleam/option.{type Option, None, Some}
 import gleam/string
 import pulsebeam/json_fields
 import youid/uuid
@@ -89,6 +90,7 @@ pub opaque type Service {
     enabled: Bool,
     visibility: Visibility,
     request_config: RequestConfig,
+    bearer_token_ciphertext: Option(String),
   )
 }
 
@@ -129,6 +131,7 @@ pub fn new(
         True,
         visibility,
         default_request(),
+        None,
       ))
   }
 }
@@ -166,6 +169,7 @@ pub fn reconstitute(
         enabled: enabled,
         visibility: visibility,
         request_config: default_request(),
+        bearer_token_ciphertext: None,
       ))
   }
 }
@@ -235,4 +239,25 @@ fn generate_id() -> ServiceId {
   uuid.v7()
   |> uuid.to_string
   |> ServiceId
+}
+
+/// Ciphertext only; never use this field when rendering a service.
+pub fn bearer_token_ciphertext(config: Service) -> Option(String) {
+  config.bearer_token_ciphertext
+}
+
+pub fn has_bearer_token(config: Service) -> Bool {
+  case config.bearer_token_ciphertext {
+    Some(_) -> True
+    None -> False
+  }
+}
+
+/// Repository hydration only. The authorization check validates and
+/// decrypts this value before the transport may initiate a request.
+pub fn with_bearer_token_ciphertext(
+  config: Service,
+  sealed: Option(String),
+) -> Service {
+  Service(..config, bearer_token_ciphertext: sealed)
 }

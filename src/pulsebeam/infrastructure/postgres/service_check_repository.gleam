@@ -196,6 +196,7 @@ fn error_to_string(error: service_check.ServiceCheckError) -> String {
     service_check.ConnectionFailed -> "connection_failed"
     service_check.InvalidRequest -> "invalid_request"
     service_check.InvalidResponse -> "invalid_response"
+    service_check.CredentialUnavailable -> "credential_unavailable"
   }
 }
 
@@ -255,6 +256,9 @@ fn outcome_from_columns(
 
     None, Some("invalid_response") ->
       Ok(service_check.Failure(service_check.InvalidResponse))
+
+    None, Some("credential_unavailable") ->
+      Ok(service_check.Failure(service_check.CredentialUnavailable))
 
     _, _ -> Error(InvalidPersistedData)
   }

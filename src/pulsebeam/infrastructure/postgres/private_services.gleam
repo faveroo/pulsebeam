@@ -4,6 +4,9 @@ import gleam/option.{type Option, None, Some}
 import gleam/result
 import gleam/string
 import pog
+import pulsebeam/bearer_token.{
+  type TokenAction, KeepToken, RemoveToken, ReplaceToken,
+}
 import pulsebeam/infrastructure/postgres/accounts
 import pulsebeam/private_endpoint
 import pulsebeam/service
@@ -16,11 +19,14 @@ pub type Settings {
     interval_seconds: Int,
     enabled: Bool,
     request_config: service.RequestConfig,
+    token_action: TokenAction,
   )
 }
 
 pub type Error {
   InvalidSettings
+  TokenTargetChanged
+  TokenKeyUnavailable
   EndpointNotAllowed
   LimitReached
   NotFound
@@ -41,6 +47,7 @@ fn service_decoder() -> decode.Decoder(service.Service) {
   use content_type <- decode.field(8, decode.string)
   use expected_body <- decode.field(9, decode.string)
   use expected_body_mode <- decode.field(10, decode.string)
+  use sealed <- decode.field(11, decode.optional(decode.string))
   let custom =
     service.RequestConfig(
       method,
@@ -63,7 +70,8 @@ fn service_decoder() -> decode.Decoder(service.Service) {
         )
         |> result.try(fn(config) { service.with_request(config, custom) })
       {
-        Ok(config) -> decode.success(config)
+        Ok(config) ->
+          decode.success(service.with_bearer_token_ciphertext(config, sealed))
         Error(_) -> invalid_service()
       }
     Error(_) -> invalid_service()
@@ -94,6 +102,7 @@ fn validate(
     && settings.expected_status >= 100
     && settings.expected_status <= 599
     && service.valid_request(settings.request_config)
+    && valid_token_action(settings.token_action)
     && settings.interval_seconds >= 30
     && settings.interval_seconds <= 86_400
   {
@@ -113,6 +122,48 @@ fn validate(
         _, True, _ -> Ok(Nil)
         _, False, _ -> Error(EndpointNotAllowed)
       }
+  }
+}
+
+fn valid_token_action(action: TokenAction) -> Bool {
+  case action {
+    ReplaceToken(token) -> bearer_token.valid_token(token)
+    _ -> True
+  }
+}
+
+/// Keep is only valid for exactly the target to which ciphertext was bound.
+/// Remove never requires the operator key; Replace always requires a valid key.
+fn resolve_token(
+  id: service.ServiceId,
+  previous: Option(service.Service),
+  settings: Settings,
+) -> Result(Option(String), Error) {
+  let target = string.trim(settings.url)
+  case settings.token_action {
+    RemoveToken -> Ok(None)
+    KeepToken ->
+      case previous {
+        None -> Ok(None)
+        Some(old) ->
+          case service.bearer_token_ciphertext(old) {
+            None -> Ok(None)
+            Some(sealed) ->
+              case service.url(old) == target {
+                True -> Ok(Some(sealed))
+                False -> Error(TokenTargetChanged)
+              }
+          }
+      }
+    ReplaceToken(token) -> {
+      use key <- result.try(
+        bearer_token.configured_key()
+        |> result.replace_error(TokenKeyUnavailable),
+      )
+      bearer_token.seal(key, target, service.service_id_to_string(id), token)
+      |> result.map(Some)
+      |> result.replace_error(TokenKeyUnavailable)
+    }
   }
 }
 
@@ -143,18 +194,32 @@ pub fn create_owned(
     pog.transaction(db, fn(tx) {
       use _ <- result.try(lock_owner(tx, owner.id))
       use _ <- result.try(check_quota(tx, owner.id))
+      use config <- result.try(
+        service.new(
+          settings.name,
+          settings.url,
+          settings.expected_status,
+          settings.interval_seconds,
+          service.Private,
+        )
+        |> result.replace_error(InvalidSettings),
+      )
+      let id = service.id(config)
+      use sealed <- result.try(resolve_token(id, None, settings))
       case
         pog.query(
           "
       INSERT INTO services (
-        id, owner_id, name, url, expected_status, interval_seconds, enabled, visibility, request_method, request_payload, request_content_type, expected_body, expected_body_mode
+        id, owner_id, name, url, expected_status, interval_seconds, enabled, visibility, request_method, request_payload, request_content_type, expected_body, expected_body_mode, bearer_token_ciphertext
       )
-      VALUES (gen_random_uuid(), $1::uuid, $2, $3, $4, $5, $6, 'private', $7, $8, $9, $10, $11)
-      RETURNING id::text, name, url, expected_status, interval_seconds, enabled, request_method, request_payload, request_content_type, expected_body, expected_body_mode
+      VALUES ($12::uuid, $1::uuid, $2, $3, $4, $5, $6, 'private', $7, $8, $9, $10, $11, $13)
+      RETURNING id::text, name, url, expected_status, interval_seconds, enabled, request_method, request_payload, request_content_type, expected_body, expected_body_mode, bearer_token_ciphertext
     ",
         )
         |> pog.parameter(pog.text(owner.id))
         |> apply_settings(settings)
+        |> pog.parameter(pog.text(service.service_id_to_string(id)))
+        |> pog.parameter(pog.nullable(pog.text, sealed))
         |> pog.returning(service_decoder())
         |> pog.execute(tx)
       {
@@ -207,22 +272,37 @@ pub fn update_owned(
 ) -> Result(service.Service, Error) {
   use _ <- result.try(validate(settings, allowlist, post_hosts))
   case
-    pog.query(
-      "
-    UPDATE services
-    SET name = $3, url = $4, expected_status = $5, interval_seconds = $6, enabled = $7, request_method = $8, request_payload = $9, request_content_type = $10, expected_body = $11, expected_body_mode = $12
-    WHERE owner_id = $1::uuid AND id = $2::uuid AND visibility = 'private'
-    RETURNING id::text, name, url, expected_status, interval_seconds, enabled, request_method, request_payload, request_content_type, expected_body, expected_body_mode
-  ",
-    )
-    |> pog.parameter(pog.text(owner.id))
-    |> pog.parameter(pog.text(service.service_id_to_string(id)))
-    |> apply_settings(settings)
-    |> pog.returning(service_decoder())
-    |> pog.execute(db)
+    pog.transaction(db, fn(tx) {
+      use found <- result.try(find_owned_locked(tx, owner, id, True))
+      use previous <- result.try(case found {
+        Some(config) -> Ok(config)
+        None -> Error(NotFound)
+      })
+      use sealed <- result.try(resolve_token(id, Some(previous), settings))
+      case
+        pog.query(
+          "
+      UPDATE services
+      SET name = $3, url = $4, expected_status = $5, interval_seconds = $6, enabled = $7, request_method = $8, request_payload = $9, request_content_type = $10, expected_body = $11, expected_body_mode = $12, bearer_token_ciphertext = $13
+      WHERE owner_id = $1::uuid AND id = $2::uuid AND visibility = 'private'
+      RETURNING id::text, name, url, expected_status, interval_seconds, enabled, request_method, request_payload, request_content_type, expected_body, expected_body_mode, bearer_token_ciphertext
+      ",
+        )
+        |> pog.parameter(pog.text(owner.id))
+        |> pog.parameter(pog.text(service.service_id_to_string(id)))
+        |> apply_settings(settings)
+        |> pog.parameter(pog.nullable(pog.text, sealed))
+        |> pog.returning(service_decoder())
+        |> pog.execute(tx)
+      {
+        Ok(pog.Returned(rows: [config], ..)) -> Ok(config)
+        Ok(pog.Returned(rows: [], ..)) -> Error(NotFound)
+        _ -> Error(DatabaseFailure)
+      }
+    })
   {
-    Ok(pog.Returned(rows: [config], ..)) -> Ok(config)
-    Ok(pog.Returned(rows: [], ..)) -> Error(NotFound)
+    Ok(config) -> Ok(config)
+    Error(pog.TransactionRolledBack(error)) -> Error(error)
     _ -> Error(DatabaseFailure)
   }
 }
@@ -232,13 +312,24 @@ pub fn find_owned(
   owner: accounts.User,
   id: service.ServiceId,
 ) -> Result(Option(service.Service), Error) {
+  find_owned_locked(db, owner, id, False)
+}
+
+fn find_owned_locked(
+  db: pog.Connection,
+  owner: accounts.User,
+  id: service.ServiceId,
+  lock: Bool,
+) -> Result(Option(service.Service), Error) {
+  let lock_suffix = case lock {
+    True -> " FOR UPDATE"
+    False -> ""
+  }
   case
-    pog.query(
-      "
-    SELECT id::text, name, url, expected_status, interval_seconds, enabled, request_method, request_payload, request_content_type, expected_body, expected_body_mode
+    pog.query("
+    SELECT id::text, name, url, expected_status, interval_seconds, enabled, request_method, request_payload, request_content_type, expected_body, expected_body_mode, bearer_token_ciphertext
     FROM services WHERE owner_id = $1::uuid AND id = $2::uuid AND visibility = 'private'
-  ",
-    )
+  " <> lock_suffix)
     |> pog.parameter(pog.text(owner.id))
     |> pog.parameter(pog.text(service.service_id_to_string(id)))
     |> pog.returning(service_decoder())
@@ -257,7 +348,7 @@ pub fn list_owned(
   case
     pog.query(
       "
-    SELECT id::text, name, url, expected_status, interval_seconds, enabled, request_method, request_payload, request_content_type, expected_body, expected_body_mode
+    SELECT id::text, name, url, expected_status, interval_seconds, enabled, request_method, request_payload, request_content_type, expected_body, expected_body_mode, bearer_token_ciphertext
     FROM services WHERE owner_id = $1::uuid AND visibility = 'private'
     ORDER BY name, id
   ",

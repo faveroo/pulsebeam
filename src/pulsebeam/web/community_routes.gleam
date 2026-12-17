@@ -7,6 +7,7 @@ import gleam/string
 import gleam/time/timestamp
 import gleam/uri
 import pog
+import pulsebeam/bearer_token
 import pulsebeam/infrastructure/postgres/accounts
 import pulsebeam/infrastructure/postgres/catalog_admin
 import pulsebeam/infrastructure/postgres/community_content_repository as social
@@ -263,6 +264,7 @@ fn admin_action(
                   case
                     private_endpoint.allowed(input.url, config.allowed_hosts)
                     && input.request_config == service.default_request()
+                    && input.token_action == bearer_token.KeepToken
                     && input.interval_seconds >= 30
                     && input.interval_seconds <= 86_400
                     && string.length(input.name) <= 100

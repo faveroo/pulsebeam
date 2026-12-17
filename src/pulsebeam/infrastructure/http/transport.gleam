@@ -2,8 +2,10 @@ import gleam/bit_array
 import gleam/http
 import gleam/http/request
 import gleam/httpc
+import gleam/option.{type Option, None, Some}
 import gleam/result
 import gleam/string
+import pulsebeam/bearer_token.{type Key}
 import pulsebeam/json_fields
 import pulsebeam/monitoring/ports
 import pulsebeam/private_endpoint
@@ -13,15 +15,28 @@ import pulsebeam/service_check
 pub fn new() -> ports.HttpTransport {
   let managed = private_endpoint.configured_hosts("PULSEBEAM_MANAGED_HOSTS")
   let post_hosts = private_endpoint.configured_hosts("PULSEBEAM_POST_HOSTS")
-  new_with_post_policy(fn(url) {
-    private_endpoint.post_allowed(url, managed, post_hosts)
-  })
+  new_with_policies(
+    fn(url) { private_endpoint.post_allowed(url, managed, post_hosts) },
+    fn(url) { private_endpoint.allowed(url, managed) },
+    bearer_token.configured_key(),
+  )
 }
 
 /// Explicit dependency injection for a controlled transport test fixture.
 /// Production callers must use new(), which denies POST unless opted in.
+/// This legacy fixture constructor always denies authenticated requests.
 pub fn new_with_post_policy(
   post_allowed: fn(String) -> Bool,
+) -> ports.HttpTransport {
+  new_with_policies(post_allowed, fn(_) { False }, Error(Nil))
+}
+
+/// Explicit fixture-only policy/key injection; production uses new() above,
+/// never this API directly. No production route exposes these policies.
+pub fn new_with_policies(
+  post_allowed: fn(String) -> Bool,
+  token_allowed: fn(String) -> Bool,
+  key: Result(Key, Nil),
 ) -> ports.HttpTransport {
   ports.HttpTransport(get: get, check: fn(config) {
     case
@@ -29,9 +44,45 @@ pub fn new_with_post_policy(
       && !post_allowed(service.url(config))
     {
       True -> Error(service_check.InvalidRequest)
-      False -> check(config)
+      False -> {
+        use authorization <- result.try(authorization_header(
+          config,
+          token_allowed,
+          key,
+        ))
+        check(config, authorization)
+      }
     }
   })
+}
+
+fn authorization_header(
+  config: service.Service,
+  token_allowed: fn(String) -> Bool,
+  key: Result(Key, Nil),
+) -> Result(Option(String), service_check.ServiceCheckError) {
+  case service.bearer_token_ciphertext(config) {
+    None -> Ok(None)
+    Some(sealed) -> {
+      case
+        service.visibility(config) == service.Private
+        && string.starts_with(service.url(config), "https://")
+        && token_allowed(service.url(config)),
+        key
+      {
+        True, Ok(key) ->
+          bearer_token.open(
+            key,
+            service.url(config),
+            service.service_id_to_string(service.id(config)),
+            sealed,
+          )
+          |> result.map(fn(token) { Some("Bearer " <> token) })
+          |> result.replace_error(service_check.CredentialUnavailable)
+        _, _ -> Error(service_check.CredentialUnavailable)
+      }
+    }
+  }
 }
 
 fn get(url: String) -> Result(Int, service_check.ServiceCheckError) {
@@ -44,6 +95,7 @@ fn get(url: String) -> Result(Int, service_check.ServiceCheckError) {
 
 fn check(
   config: service.Service,
+  authorization: Option(String),
 ) -> Result(#(Int, service_check.BodyCheck), service_check.ServiceCheckError) {
   let custom = service.request_config(config)
   use req <- result.try(
@@ -61,6 +113,10 @@ fn check(
       |> request.set_body(custom.payload)
     "HEAD" -> request.set_method(req, http.Head)
     _ -> req
+  }
+  let req = case authorization {
+    Some(value) -> request.set_header(req, "authorization", value)
+    None -> req
   }
   use response <- result.try(send(req))
   let matched = case

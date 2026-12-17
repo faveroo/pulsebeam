@@ -427,3 +427,15 @@ pub fn json_assertion_outcomes_round_trip_with_http_and_latency_test() {
     Nil
   })
 }
+
+pub fn unavailable_credential_persists_safe_failure_test() {
+  with_rollback(fn(db) {
+    let config = insert_service(db, "Unavailable credential")
+    let failure =
+      failure_check(config, 1_700_000_000, service_check.CredentialUnavailable)
+    store_check(db, failure)
+    assert service_check_repository.for_service(db, service.id(config))
+      == Ok([failure])
+    Nil
+  })
+}

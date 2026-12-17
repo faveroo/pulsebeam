@@ -11,6 +11,7 @@ import gleam/time/timestamp
 import gleam/uri
 import mist
 import pog
+import pulsebeam/bearer_token
 import pulsebeam/infrastructure/postgres/accounts.{type Session}
 import pulsebeam/infrastructure/postgres/incidents_repository as incidents
 import pulsebeam/infrastructure/postgres/private_services.{
@@ -110,8 +111,8 @@ pub fn read_form(req: WebRequest, config: Config) -> Result(Form, WebResponse) {
         403,
         "Origem ou formato do formulário não permitido.",
       ))
-    True, Ok(bytes) if bytes > 0 && bytes <= 32_768 ->
-      case mist.read_body(req, max_body_limit: 32_768) {
+    True, Ok(bytes) if bytes > 0 && bytes <= 65_536 ->
+      case mist.read_body(req, max_body_limit: 65_536) {
         Ok(body) ->
           case bit_array.to_string(body.body) |> result.try(uri.parse_query) {
             Ok(form) ->
@@ -192,6 +193,19 @@ pub fn settings(form: Form) -> Result(Settings, Nil) {
       False -> Error(Nil)
     },
   )
+  let token = field(form, "bearer_token")
+  use token_action <- result.try(
+    case token == "", field(form, "remove_bearer_token") == "on" {
+      True, True -> Ok(bearer_token.RemoveToken)
+      True, False -> Ok(bearer_token.KeepToken)
+      False, True -> Error(Nil)
+      False, False ->
+        case bearer_token.valid_token(token) {
+          True -> Ok(bearer_token.ReplaceToken(token))
+          False -> Error(Nil)
+        }
+    },
+  )
   Ok(Settings(
     field(form, "name"),
     field(form, "url"),
@@ -199,6 +213,7 @@ pub fn settings(form: Form) -> Result(Settings, Nil) {
     interval,
     field(form, "enabled") == "on",
     custom,
+    token_action,
   ))
 }
 

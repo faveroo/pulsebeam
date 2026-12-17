@@ -122,6 +122,8 @@ fn reason(check: ServiceCheck) -> String {
       "Falha de conexão"
     service_check.Failure(service_check.InvalidRequest), _ ->
       "Requisição inválida ou bloqueada"
+    service_check.Failure(service_check.CredentialUnavailable), _ ->
+      "Credencial indisponível ou bloqueada"
     service_check.Failure(service_check.InvalidResponse), _ ->
       "Resposta inválida"
   }
