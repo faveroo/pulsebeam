@@ -1,16 +1,18 @@
 # Pulsebeam public web and API
 
-The web process serves a server-rendered Status catalog, per-service metrics for 24 hours, 7 days, or 30 days, and an accessible table of up to 100 recent checks per service. Catalog pages contain up to 30 services and have previous/next navigation. All detail data are read together in a repeatable-read, read-only PostgreSQL transaction. A disabled public service shows `paused`; an enabled service shows its last stored result and when it was checked, not a live probe.
+The web process serves a server-rendered Status catalog, per-service metrics for 24 hours, 7 days, or 30 days, and an accessible table of up to 100 recent checks per service. Catalog pages contain up to 30 services and have previous/next navigation. All detail data are read together in a repeatable-read, read-only PostgreSQL transaction. A disabled public service shows Paused; an enabled service with no observation shows No data. Observations older than two configured intervals plus 60 seconds are Stale, not Up or Down. The API preserves its existing status enum: stale observations have `status: "unknown"`, `freshness: "stale"` and `last_observed_status` describing the historical result. Freshness is one of `fresh`, `stale`, `no_data` or `paused`; the new fields do not change historical observations, metrics or pagination. The UI shows the most recent observation and when it was checked, not a live probe.
 
 ## Run
 
 Apply the normal Pulsebeam migrations. Give a dedicated web role access to the public projection fields and history (provision its login and credentials outside version control):
 
 ```sql
-GRANT SELECT (id, name, enabled, visibility) ON services TO pulsebeam_web;
+GRANT SELECT (id, name, enabled, visibility, interval_seconds) ON services TO pulsebeam_web;
 GRANT SELECT (id, service_id, checked_at, status, http_status, latency_ms)
 ON service_checks TO pulsebeam_web;
 ```
+
+Existing standalone read-only roles need the additional `interval_seconds` column grant when upgrading; the Compose web role already has service SELECT access. The interval is used internally, not exposed in the public API.
 
 Set `PULSEBEAM_WEB_DATABASE_URL` in the environment to that role's database URL, then:
 

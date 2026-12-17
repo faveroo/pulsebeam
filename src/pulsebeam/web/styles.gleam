@@ -56,7 +56,7 @@ h3{font-size:1rem;line-height:1.35}
 .metric-label{display:flex;align-items:center;gap:.4rem}
 .metric-foot{margin:0;color:var(--muted);font-size:.82rem}
 .num,.metric-value,.mono,time{font-variant-numeric:tabular-nums}
-.catalog-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.65rem;margin:0 0 1.6rem}
+.catalog-summary{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:.65rem;margin:0 0 1.6rem}
 .catalog-summary>div{min-width:0;padding:.7rem .8rem;background:var(--surface);border:1px solid var(--line);border-radius:6px;display:flex;align-items:center;justify-content:space-between;gap:.35rem;flex-wrap:wrap}
 .catalog-summary strong{font-size:1.25rem;font-variant-numeric:tabular-nums}
 .service-card{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:.85rem;min-height:3.7rem;text-decoration:none;color:var(--ink);background:var(--surface);border:0;border-radius:0;padding:.7rem 1rem;transition:background-color .15s ease}
@@ -197,7 +197,7 @@ fieldset input[type=checkbox]{margin-top:.2rem;flex-shrink:0}
 
 /* Console structure: flat panels with hairline rules, not floating cards. */
 [hidden]{display:none!important}
-.site-nav a[aria-current=page]{color:var(--ink);background:var(--subtle);box-shadow:inset 0 -2px var(--primary)}
+.site-nav a[aria-current]{color:var(--ink);background:var(--subtle);box-shadow:inset 0 -2px var(--primary)}
 .site-nav .brand{font-size:1.05rem;letter-spacing:-.02em}
 .site-nav .brand-mark .pb-icon{width:1.15rem;height:1.15rem}
 .site-links{gap:.3rem}
@@ -248,7 +248,7 @@ input[type=checkbox]{width:1.1rem;height:1.1rem}
  .site-links a{padding-inline:.45rem;font-size:.8rem}
  .catalog-summary>div{border-block-end:1px solid var(--line)}
  .catalog-summary>div:nth-child(2n){border-inline-end:0}
- .catalog-summary>div:nth-last-child(-n+2){border-block-end:0}
+ .catalog-summary>div:last-child{border-block-end:0;grid-column:1/-1}
  .metric-grid>.card:nth-child(2){border-inline-end:0}
  .metric-grid>.card:last-child{border-block-start:1px solid var(--line)}
  .button,button{min-height:2.75rem}

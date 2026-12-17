@@ -5,8 +5,8 @@ import gleam/result
 import gleam/time/timestamp.{type Timestamp}
 import pog
 import pulsebeam/repository/persistence_error.{
-  type PersistenceError, ConnectionFailed, InvalidPersistedData, NotFound,
-  QueryFailed,
+  type PersistenceError, Conflict, ConnectionFailed, InvalidPersistedData,
+  NotFound, QueryFailed,
 }
 import pulsebeam/service.{type ServiceId}
 
@@ -156,6 +156,8 @@ pub fn favorite(
     Ok(pog.Returned(rows: [True], ..)) -> Ok(Nil)
     Ok(pog.Returned(rows: [False], ..)) -> Error(NotFound)
     Ok(_) -> Error(InvalidPersistedData)
+    Error(pog.ConstraintViolated(_, "pulsebeam_favorite_limit", _)) ->
+      Error(Conflict)
     Error(error) -> Error(error_to_persistence(error))
   }
 }
@@ -185,7 +187,7 @@ pub fn favorites(
     FROM service_favorites f
     JOIN services s ON s.id = f.service_id AND s.visibility = 'community'
     WHERE f.user_id = $1::uuid
-    ORDER BY s.name, s.id
+    ORDER BY s.name, s.id LIMIT 100
   ",
   )
   |> pog.parameter(pog.text(user_id))

@@ -1,19 +1,55 @@
-# Place the map and zones in the nginx http context. Key on method, not
-# path, so URI aliases and trailing slashes cannot bypass the POST limit.
+# Include inside nginx's http context (e.g. conf.d/pulsebeam.conf).
+# Substitute the exact HTTPS origin, certificate paths and loopback port.
+# This example assumes nginx is the first public proxy. If not, configure
+# real_ip with ONLY explicit trusted proxy CIDRs before enabling this sample.
 map $request_method $pulsebeam_write_client {
   default "";
   POST $binary_remote_addr;
 }
 limit_req_zone $pulsebeam_write_client zone=pulsebeam_writes:10m rate=6r/m;
+limit_req_zone $binary_remote_addr zone=pulsebeam_reads:10m rate=5r/s;
+limit_req_zone $server_name zone=pulsebeam_global:1m rate=100r/s;
 limit_conn_zone $binary_remote_addr zone=pulsebeam_connections:10m;
+limit_conn_zone $server_name zone=pulsebeam_global_connections:1m;
 
-# In the HTTPS server block, configure server_name and certificates:
-# client_max_body_size 8k;
-# client_header_timeout 10s;
-# client_body_timeout 10s;
-# location / {
-#   limit_req zone=pulsebeam_writes burst=6 nodelay;
-#   limit_req_status 429;
-#   limit_conn pulsebeam_connections 10;
-#   proxy_pass http://127.0.0.1:8080;
-# }
+server {
+  listen 443 ssl;
+  server_name pulsebeam.example.invalid;
+  ssl_certificate /etc/nginx/tls/fullchain.pem;
+  ssl_certificate_key /etc/nginx/tls/privkey.pem;
+  ssl_protocols TLSv1.2 TLSv1.3;
+  add_header Strict-Transport-Security "max-age=31536000" always;
+
+  client_max_body_size 64k;
+  client_header_timeout 10s;
+  client_body_timeout 10s;
+  client_header_buffer_size 1k;
+  large_client_header_buffers 2 8k;
+  keepalive_timeout 15s;
+  keepalive_requests 100;
+  send_timeout 15s;
+
+  location / {
+    # All routes/methods share the read and global budgets; POST is tighter.
+    limit_req zone=pulsebeam_writes burst=6 nodelay;
+    limit_req zone=pulsebeam_reads burst=10 nodelay;
+    limit_req zone=pulsebeam_global burst=100 nodelay;
+    limit_req_status 429;
+    limit_conn pulsebeam_connections 10;
+    limit_conn pulsebeam_global_connections 200;
+    limit_conn_status 429;
+
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-Proto https;
+    proxy_set_header X-Forwarded-For $remote_addr;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header Forwarded "";
+    proxy_set_header Connection "";
+    proxy_request_buffering on;
+    proxy_connect_timeout 5s;
+    proxy_send_timeout 15s;
+    proxy_read_timeout 30s;
+    proxy_pass http://127.0.0.1:8080;
+  }
+}

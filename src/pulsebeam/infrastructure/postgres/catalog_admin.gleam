@@ -6,6 +6,7 @@ import pulsebeam/service.{type Service, type ServiceId}
 pub type Error {
   DeniedOrMissing
   DuplicateUrl
+  ActiveLimitReached
   DatabaseFailed
 }
 
@@ -54,6 +55,8 @@ pub fn publish(
       case pog.execute(query, conn) {
         Ok(pog.Returned(rows: [1], ..)) -> Ok(Nil)
         Ok(_) -> Error(DuplicateUrl)
+        Error(pog.ConstraintViolated(_, "pulsebeam_active_service_limit", _)) ->
+          Error(ActiveLimitReached)
         Error(_) -> Error(DatabaseFailed)
       }
     })
@@ -110,6 +113,8 @@ fn execute(
   case pog.execute(pog.returning(query, decode.at([0], decode.int)), database) {
     Ok(pog.Returned(rows: [1], ..)) -> Ok(Nil)
     Ok(_) -> Error(DeniedOrMissing)
+    Error(pog.ConstraintViolated(_, "pulsebeam_active_service_limit", _)) ->
+      Error(ActiveLimitReached)
     Error(_) -> Error(DatabaseFailed)
   }
 }

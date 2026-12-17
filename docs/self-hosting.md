@@ -70,12 +70,13 @@ Turning either setting off hides its features without deleting stored data.
 
 - For internet-facing use, put the app behind an HTTPS reverse proxy, set
   `PULSEBEAM_WEB_ORIGIN` to its exact browser origin, and keep the app port
-  loopback-only. Rate-limit POST requests (including login and registration) per source at that
+  loopback-only. Rate-limit every request (especially login and registration) at that
   proxy and impose header, body and connection limits. Do not expose a
   direct bypass. Sample directives are in `docker/nginx.conf.example`.
 - The monitor verifies TLS and does not follow redirects. Allow only operator
   trusted domains and enforce outbound firewall rules to limit where the monitor
-  can connect. A hostname allowlist by itself is not IP egress enforcement.
+  can connect. Managed transport address validation and pinning do not replace
+  independent network enforcement.
 - Alerts are delivered to the signed-in user's **in-app inbox**, not by mail,
   Slack, SMS, or a third-party service. Comments and failure reports do not
   modify technical status or Health Score. Admins hide content without
@@ -106,3 +107,6 @@ runs the self-host stack against a fresh short-lived volume, including a
 real monitor probe against the application's own health check.
 
 For private HTTPS monitors requiring authentication, configure the optional encryption key as described in [Bearer tokens](bearer-tokens.md).
+
+See [deployment security](deployment-security.md) for proxy limits, host
+egress policy, application resource ceilings and supply-chain verification.

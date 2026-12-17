@@ -16,8 +16,8 @@ publishing adds a service to the catalog; member monitors remain private.
    development and existing self-hosted instances; choose another
    `PULSEBEAM_PORT` if the same machine already uses port 8080.
 2. Configure an HTTPS reverse proxy to forward to the loopback app port.
-   Keep PostgreSQL and the app port off the public network. Apply per-client
-   limits to POST requests and connection/body limits at the ingress
+   Keep PostgreSQL and the app port off the public network. Apply per-client and aggregate
+   limits to all routes, with tighter POST limits at the ingress
    (see [example](../docker/nginx.conf.example)). If behind another proxy,
    configure trusted client IP handling before using per-IP limits.
 3. Start the stack and check it through the configured HTTPS origin:
@@ -59,8 +59,12 @@ endpoints in the browser. Configure only exact operator-approved HTTPS
 hostnames. Accounts retain the existing per-user limit of 25 private
 monitors and a minimum 30-second interval. Apply outbound firewall controls
 for the monitor (deny infrastructure and other unintended destinations);
-a hostname allowlist does not enforce allowed IPs after DNS resolution.
+the managed transport validates and pins the resolved IP, but independent
+network egress enforcement remains mandatory.
 Recurring POST additionally requires the exact hostname in PULSEBEAM_POST_HOSTS, which defaults to empty. Allow only dedicated test endpoints and apply the Compose changes to restart both services. See [custom HTTP monitors](http-monitors.md).
 Do not use this setup as an open service for monitoring arbitrary URLs.
 
 If enabling private authenticated monitors, use a dedicated encryption key for both processes; see [Bearer tokens](bearer-tokens.md).
+
+See [deployment security](deployment-security.md) for proxy limits, host
+egress policy, application resource ceilings and supply-chain verification.

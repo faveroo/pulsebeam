@@ -29,6 +29,7 @@ pub type Error {
   TokenKeyUnavailable
   EndpointNotAllowed
   LimitReached
+  ActiveLimitReached
   NotFound
   DatabaseFailure
 }
@@ -71,7 +72,10 @@ fn service_decoder() -> decode.Decoder(service.Service) {
         |> result.try(fn(config) { service.with_request(config, custom) })
       {
         Ok(config) ->
-          decode.success(service.with_bearer_token_ciphertext(config, sealed))
+          decode.success(
+            service.with_bearer_token_ciphertext(config, sealed)
+            |> service.with_managed(True),
+          )
         Error(_) -> invalid_service()
       }
     Error(_) -> invalid_service()
@@ -224,6 +228,8 @@ pub fn create_owned(
         |> pog.execute(tx)
       {
         Ok(pog.Returned(rows: [config], ..)) -> Ok(config)
+        Error(pog.ConstraintViolated(_, "pulsebeam_active_service_limit", _)) ->
+          Error(ActiveLimitReached)
         _ -> Error(DatabaseFailure)
       }
     })
@@ -297,6 +303,8 @@ pub fn update_owned(
       {
         Ok(pog.Returned(rows: [config], ..)) -> Ok(config)
         Ok(pog.Returned(rows: [], ..)) -> Error(NotFound)
+        Error(pog.ConstraintViolated(_, "pulsebeam_active_service_limit", _)) ->
+          Error(ActiveLimitReached)
         _ -> Error(DatabaseFailure)
       }
     })
@@ -350,7 +358,7 @@ pub fn list_owned(
       "
     SELECT id::text, name, url, expected_status, interval_seconds, enabled, request_method, request_payload, request_content_type, expected_body, expected_body_mode, bearer_token_ciphertext
     FROM services WHERE owner_id = $1::uuid AND visibility = 'private'
-    ORDER BY name, id
+    ORDER BY name, id LIMIT 25
   ",
     )
     |> pog.parameter(pog.text(owner.id))

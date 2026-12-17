@@ -278,3 +278,30 @@ The original architecture-only Issue #14 did not implement the items below. Some
 - retention jobs.
 
 Those concerns belong to subsequent Stage 4 issues.
+
+### Resource ceilings and optional history retention
+
+An installation permits at most **64 enabled services** and 100 favorites per
+account. Admission is guarded in PostgreSQL under transaction locks; existing
+owner quota (25 services) remains. Existing excess rows are preserved during
+upgrade. The runtime loads at most 65 enabled records in deterministic UUID order,
+admits at most 64 and reports deferred excess in its log. Retiring pipelines
+occupy slots until their processes exit; completion-aware scheduling allows at
+most one in-flight check per pipeline, bounding concurrent checks at 64 per
+monitor process. Run only one monitor process per installation. Disable unused
+services to free slots; paused/history/favorite data is not deleted by the caps.
+Favorite listings show at most 100 existing public favorites; older excess
+favorites can be unfollowed through their public service page.
+
+History retention is **disabled by default**. Explicitly set
+`PULSEBEAM_HISTORY_RETENTION_DAYS` to an integer from 220 to 36500 in the
+monitor environment to opt into irreversible deletion of older observations.
+Use 0, empty or unset to keep history indefinitely. Back up the database before
+enabling this policy. The minimum preserves six closed calendar months of Health
+Score observations; the latest check and incident watermark of each service
+are retained regardless of age, as are all incident and alert records. Old
+history beyond the chosen period is no longer available for triage/metrics.
+Each refresh prunes up to 500 eligible observations in a transaction. Invalid
+configuration disables pruning; backlog removal is deliberately incremental.
+The monitor role receives execute access to the narrow retention function, not
+general DELETE access to service_checks.

@@ -8,6 +8,7 @@ pub type ServiceCheckError {
   InvalidRequest
   InvalidResponse
   CredentialUnavailable
+  DestinationDenied
 }
 
 pub type ServiceCheckOutcome {

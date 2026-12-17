@@ -15,7 +15,7 @@ jobs:
     timeout-minutes: 12
     services:
       postgres:
-        image: postgres:17-alpine
+        image: postgres:17-alpine@sha256:af0fdbc877fc571fd90e131fc083cd84b6ab35e2123a34192592c016cffb8428
         env:
           POSTGRES_USER: pulsebeam
           POSTGRES_PASSWORD: pulsebeam
@@ -37,12 +37,27 @@ jobs:
         with:
           otp-version: '28.3.2'
           gleam-version: '1.19.2'
-          rebar3-version: '3.27.0'
+          rebar3-version: '3.28.1'
+      - name: Check locked Hex dependencies against OSV
+        run: python3 scripts/audit_hex_dependencies.py
       - name: Migrate isolated test database
         run: |
           for migration in db/migrations/*.sql; do
             psql "$PULSEBEAM_DATABASE_URL" -v ON_ERROR_STOP=1 -f "$migration"
           done
+      - name: Verify upgrade from legacy provenance and over-cap data
+        env:
+          PULSEBEAM_UPGRADE_DATABASE_URL: postgres://pulsebeam:pulsebeam@127.0.0.1:5432/pulsebeam_upgrade_test?sslmode=disable
+        run: |
+          set -eu
+          psql "$PULSEBEAM_DATABASE_URL" -v ON_ERROR_STOP=1 -c 'CREATE DATABASE pulsebeam_upgrade_test'
+          for migration in db/migrations/000[1-9]_*.sql db/migrations/0010_*.sql; do
+            psql "$PULSEBEAM_UPGRADE_DATABASE_URL" -v ON_ERROR_STOP=1 -f "$migration"
+          done
+          psql "$PULSEBEAM_UPGRADE_DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/test_managed_migration.sql
+          psql "$PULSEBEAM_UPGRADE_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0011_managed_egress.sql
+          psql "$PULSEBEAM_UPGRADE_DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/test_resource_limits_migration.sql
+          psql "$PULSEBEAM_DATABASE_URL" -v ON_ERROR_STOP=1 -c 'DROP DATABASE pulsebeam_upgrade_test'
       - run: gleam format --check
       - run: gleam check
       - run: gleam test
@@ -62,7 +77,7 @@ jobs:
         run: |
           psql "$PULSEBEAM_DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
           CREATE ROLE public_web LOGIN PASSWORD 'public_web';
-          GRANT SELECT (id, name, enabled, visibility) ON services TO public_web;
+          GRANT SELECT (id, name, enabled, visibility, interval_seconds) ON services TO public_web;
           GRANT SELECT (id, service_id, checked_at, status, http_status, latency_ms) ON service_checks TO public_web;
           SQL
           python3 scripts/test_public_web.py
@@ -91,12 +106,19 @@ jobs:
           persist-credentials: false
       - name: Compile and start the self-hosted stack
         run: docker compose -f compose.selfhost.yaml up -d --build
+      - name: Verify application container guardrails
+        run: |
+          for service in web monitor; do
+            container=$(docker compose -f compose.selfhost.yaml ps -q "$service")
+            docker inspect "$container" | python3 scripts/verify_container_guardrails.py
+          done
+          docker stats --no-stream $(docker compose -f compose.selfhost.yaml ps -q web monitor)
       - name: Probe HTTP and verify the monitor persists a check
         run: |
           curl --fail --silent --show-error --retry 15 --retry-delay 2 --retry-all-errors --max-time 5 http://127.0.0.1:18080/healthz
           docker compose -f compose.selfhost.yaml exec -T postgres psql -U pulsebeam -d pulsebeam -v ON_ERROR_STOP=1 <<'SQL'
-          INSERT INTO services (id,name,url,expected_status,interval_seconds,visibility)
-          VALUES ('90cd57f9-856b-4d69-9d12-2c1a391d2596','Selfhost fixture','http://web:8080/healthz',200,1,'community');
+          INSERT INTO services (id,name,url,expected_status,interval_seconds,visibility,managed)
+          VALUES ('90cd57f9-856b-4d69-9d12-2c1a391d2596','Selfhost fixture','http://web:8080/healthz',200,1,'community',false);
           SQL
           for attempt in $(seq 1 20); do
             count=$(docker compose -f compose.selfhost.yaml exec -T postgres psql -U pulsebeam -d pulsebeam -Atqc               "SELECT count(*) FROM service_checks WHERE service_id='90cd57f9-856b-4d69-9d12-2c1a391d2596' AND status='up' AND http_status=200")
@@ -104,6 +126,8 @@ jobs:
             sleep 2
           done
           exit 1
+      - name: Test HTTPS ingress guardrails with synthetic local traffic
+        run: sh scripts/test_nginx_guardrails.sh
       - name: Check the official hosted profile starts with both surfaces
         env:
           PULSEBEAM_HOSTED_ORIGIN: "https://pulsebeam.example.invalid"

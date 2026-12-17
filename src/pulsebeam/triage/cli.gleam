@@ -157,6 +157,7 @@ fn observation(check: service_check.ServiceCheck) -> String {
         service_check.InvalidRequest -> "requisição inválida"
         service_check.InvalidResponse -> "resposta inválida"
         service_check.CredentialUnavailable -> "credencial indisponível"
+        service_check.DestinationDenied -> "destino bloqueado pela política"
       }
   }
   let status = case check.status {

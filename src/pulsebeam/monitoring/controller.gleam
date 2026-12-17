@@ -47,7 +47,7 @@ pub fn tick(
       list.fold(dict.to_list(desired), #(state, events), fn(acc, pair) {
         let #(state, events) = acc
         let #(id, config) = pair
-        case dict.has_key(state.entries, id) {
+        case dict.has_key(state.entries, id) || dict.size(state.entries) >= 64 {
           True -> acc
           False ->
             case start(config) {

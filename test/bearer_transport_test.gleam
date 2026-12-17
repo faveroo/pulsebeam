@@ -39,10 +39,11 @@ pub fn authenticated_https_fixture_sends_expected_header_test() {
   let url = "https://localhost:" <> int.to_string(port) <> "/"
   let config = service_with_token(url, token)
   let transport =
-    transport.new_with_policies(
+    transport.new_with_pinned_fixture(
       fn(_) { False },
       fn(target) { target == url },
       Ok(key()),
+      "127.0.0.1",
     )
   let check = checker.run(config, transport, system.new())
   restore_trust()
@@ -102,4 +103,22 @@ pub fn token_never_escapes_to_public_monitor_and_post_opt_in_is_still_required_t
     )
   assert checker.run(post, transport, system.new()).outcome
     == service_check.Failure(service_check.InvalidRequest)
+}
+
+pub fn pinned_tls_rejects_wrong_original_hostname_test() {
+  let token = "synthetic.test-token"
+  let assert Ok(port) = fixture(token)
+  let url = "https://wrong-name.invalid:" <> int.to_string(port) <> "/"
+  let config = service_with_token(url, token)
+  let transport =
+    transport.new_with_pinned_fixture(
+      fn(_) { False },
+      fn(target) { target == url },
+      Ok(key()),
+      "127.0.0.1",
+    )
+  let check = checker.run(config, transport, system.new())
+  restore_trust()
+  assert check.status == service_check.Down
+  assert check.outcome == service_check.Failure(service_check.ConnectionFailed)
 }

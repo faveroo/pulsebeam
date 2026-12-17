@@ -224,8 +224,8 @@ docker compose exec postgres psql -U pulsebeam -d pulsebeam
 Register a demo service (or replace the URL with an endpoint you own):
 
 ```sql
-INSERT INTO services (id, name, url, expected_status, interval_seconds, visibility)
-VALUES ('b66c18a0-3d4f-4da8-9873-ad42348875d3', 'Example', 'https://example.com/', 200, 30, 'private')
+INSERT INTO services (id, name, url, expected_status, interval_seconds, visibility, managed)
+VALUES ('b66c18a0-3d4f-4da8-9873-ad42348875d3', 'Example', 'https://example.com/', 200, 30, 'private', false)
 ON CONFLICT (id) DO NOTHING;
 ```
 
@@ -243,7 +243,7 @@ UPDATE services SET enabled = FALSE WHERE id = 'b66c18a0-3d4f-4da8-9873-ad423488
 UPDATE services SET enabled = TRUE WHERE id = 'b66c18a0-3d4f-4da8-9873-ad42348875d3';
 ```
 
-Only register trusted endpoints. Private visibility is metadata in this
+Only register trusted endpoints; explicit managed=false is an operator-only trust decision (see [managed egress](managed-egress.md)). Private visibility is metadata in this
 version; it does not enforce access control or restrict network reach.
 
 ## Code Formatting

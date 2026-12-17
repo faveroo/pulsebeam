@@ -227,7 +227,9 @@ fn detail(req, database, format, raw_id, health) {
 fn problem(format: Format, status: Int, message: String) {
   case format {
     Html ->
-      render.html(
+      render.html_for_area(
+        False,
+        render.PublicEnglish,
         status,
         message,
         "<h1>"
@@ -243,11 +245,12 @@ fn problem(format: Format, status: Int, message: String) {
 }
 
 fn status(entry: PublicService) {
-  case entry.enabled, entry.latest {
-    False, _ -> "paused"
-    _, Some("up") -> "up"
-    _, Some("down") -> "down"
-    _, _ -> "unknown"
+  case entry.enabled, entry.stale, entry.latest {
+    False, _, _ -> "paused"
+    _, True, Some(_) -> "stale"
+    _, False, Some("up") -> "up"
+    _, False, Some("down") -> "down"
+    _, _, _ -> "unknown"
   }
 }
 
@@ -256,7 +259,23 @@ fn service_json(entry: PublicService) -> json.Json {
     #("id", json.string(entry.id)),
     #("name", json.string(entry.name)),
     #("enabled", json.bool(entry.enabled)),
-    #("status", json.string(status(entry))),
+    #(
+      "status",
+      json.string(case status(entry) {
+        "stale" -> "unknown"
+        other -> other
+      }),
+    ),
+    #(
+      "freshness",
+      json.string(case status(entry) {
+        "paused" -> "paused"
+        "stale" -> "stale"
+        "unknown" -> "no_data"
+        _ -> "fresh"
+      }),
+    ),
+    #("last_observed_status", json.nullable(entry.latest, json.string)),
     #(
       "last_checked_at",
       json.nullable(entry.last_checked_at, fn(at) { json.string(utc(at)) }),
@@ -282,9 +301,18 @@ fn catalog_json(catalog: Page, page: Int) {
 fn catalog_priority(entry: PublicService) -> Int {
   case status(entry) {
     "down" -> 0
-    "unknown" -> 1
-    "up" -> 2
-    _ -> 3
+    "stale" -> 1
+    "unknown" -> 2
+    "up" -> 3
+    _ -> 4
+  }
+}
+
+fn stale_context(entry: PublicService) -> String {
+  case status(entry), entry.latest {
+    "stale", Some("up") -> " · Last result: Up"
+    "stale", Some("down") -> " · Last result: Down"
+    _, _ -> ""
   }
 }
 
@@ -296,7 +324,8 @@ fn catalog_html(catalog: Page, page: Int) {
   let rows =
     list.map(ordered, fn(entry) {
       let last = case entry.last_checked_at {
-        Some(at) -> "Checked " <> friendly_utc(at) <> " UTC"
+        Some(at) ->
+          "Checked " <> friendly_utc(at) <> " UTC" <> stale_context(entry)
         None -> "No observations yet"
       }
       "<li><a class='service-card' href='/status/"
@@ -311,7 +340,7 @@ fn catalog_html(catalog: Page, page: Int) {
       <> last
       <> "</small></span>"
       <> "<span class='service-aside'>"
-      <> render.status_badge(status(entry))
+      <> render.status_badge_english(status(entry))
       <> icons.svg(icons.ArrowRight)
       <> "</span></a></li>"
     })
@@ -341,25 +370,26 @@ fn catalog_html(catalog: Page, page: Int) {
     _ -> "<ul class='card-grid'>" <> rows <> "</ul>"
   }
   let summaries =
-    list.map(["down", "unknown", "up", "paused"], fn(state) {
+    list.map(["down", "stale", "unknown", "up", "paused"], fn(state) {
       let total =
         list.count(catalog.services, fn(service) { status(service) == state })
       "<div>"
-      <> render.status_badge(state)
+      <> render.status_badge_english(state)
       <> "<strong>"
       <> int.to_string(total)
       <> "</strong></div>"
     })
     |> string.concat
-  render.html_for(
+  render.html_for_area(
     True,
+    render.PublicEnglish,
     200,
     "Status",
     "<header class='page-intro'><div><p class='eyebrow'>"
       <> icons.svg(icons.Grid)
       <> "Public monitoring</p>"
       <> "<h1>Service status</h1><p class='lead'>Availability and response times for operator-approved services.</p></div></header>"
-      <> "<h2 id='catalog-title'>Services on this page</h2><p class='muted catalog-order'>Failures and missing observations appear first on each page.</p><div class='catalog-summary' aria-labelledby='catalog-title'>"
+      <> "<h2 id='catalog-title'>Services on this page</h2><p class='muted catalog-order'>Failures, stale and missing observations appear first on each page.</p><div class='catalog-summary' aria-labelledby='catalog-title'>"
       <> summaries
       <> "</div>"
       <> listing
@@ -445,7 +475,7 @@ fn observation_html(check: Check) -> String {
   <> "'>"
   <> render.escape(friendly_utc(check.checked_at))
   <> "</time></td><td>"
-  <> render.status_badge(check.status)
+  <> render.status_badge_english(check.status)
   <> "</td><td class='num'>"
   <> number(check.http_status)
   <> "</td><td class='num'>"
@@ -482,7 +512,9 @@ fn detail_html(report: Detail, period: String) {
     Some(at) ->
       "<small>Last checked "
       <> render.escape(friendly_utc(at))
-      <> " UTC</small>"
+      <> " UTC"
+      <> stale_context(report.service)
+      <> "</small>"
     None -> "<small>No observations yet</small>"
   }
   let history = case report.recent {
@@ -522,11 +554,12 @@ fn detail_html(report: Detail, period: String) {
       <> render.escape(report.service.id)
       <> "/incidents'>"
       <> icons.svg(icons.Message)
-      <> "Incidentes e acompanhamento</a></p>"
+      <> "Incidents and following options</a></p>"
     Error(_) -> ""
   }
-  render.html_for(
+  render.html_for_area(
     True,
+    render.PublicEnglish,
     200,
     report.service.name,
     "<a class='backlink' href='/status'>"
@@ -537,7 +570,7 @@ fn detail_html(report: Detail, period: String) {
       <> "Service overview</p><h1>"
       <> render.escape(report.service.name)
       <> "</h1><div class='service-meta'>"
-      <> render.status_badge(status(report.service))
+      <> render.status_badge_english(status(report.service))
       <> last_checked
       <> "</div></div><nav class='segmented' aria-label='Metrics period'>"
       <> period_link("24h", period)

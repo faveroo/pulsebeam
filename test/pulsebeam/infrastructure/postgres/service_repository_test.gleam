@@ -238,3 +238,35 @@ pub fn structural_json_monitor_round_trip_test() {
       Error("rollback-for-test")
     })
 }
+
+pub fn trusted_operator_and_managed_provenance_round_trip_test() {
+  let database = test_postgres.database()
+  let assert Ok(trusted) =
+    service.new(
+      "Trusted",
+      "http://127.0.0.1/health",
+      200,
+      60,
+      service.Community,
+    )
+  let assert Ok(shared) =
+    service.new("Shared", "https://example.invalid", 200, 60, service.Community)
+  let managed = service.with_managed(shared, True)
+  let assert Error(pog.TransactionRolledBack("rollback-for-test")) =
+    pog.transaction(database, fn(tx) {
+      let assert Ok(Nil) = service_repository.insert(tx, trusted)
+      let assert Ok(Nil) = service_repository.insert(tx, managed)
+      let assert Ok(Some(loaded_trusted)) =
+        service_repository.find_by_id(tx, service.id(trusted))
+      let assert Ok(Some(loaded_managed)) =
+        service_repository.find_by_id(tx, service.id(managed))
+      assert !service.is_managed(loaded_trusted)
+      assert service.is_managed(loaded_managed)
+      let assert Ok(Nil) =
+        service_repository.update(tx, service.disable(loaded_managed))
+      let assert Ok(Some(paused)) =
+        service_repository.find_by_id(tx, service.id(managed))
+      assert service.is_managed(paused)
+      Error("rollback-for-test")
+    })
+}

@@ -116,7 +116,30 @@ def main():
         bcsrf = csrf(bob.call("/my/new", 200))
         config = dict(name="Private " + prefix, url=target + "personal", status="200", interval="60", enabled="on")
         alice.call("/my/new", 403, {**config, "csrf": "bad"})
-        alice.call("/my/new", 400, {**config, "csrf": acsrf, "url": "https://127.0.0.1/"})
+        blocked_create = alice.call("/my/new", 400, {**config, "csrf": acsrf, "url": "https://127.0.0.1/"})
+        assert "service-create-error" in blocked_create and "name='url' value=''" in blocked_create
+        assert "https://127.0.0.1/" not in blocked_create
+        assert config["name"] in blocked_create
+        draft_token = "fixture-draft-token"
+        attempted_body = '{"draft":"<script>"}'
+        invalid_create = alice.call("/my/new", 400, {
+            **config, "csrf": acsrf, "status": "not-a-code", "interval": "45",
+            "request_method": "POST", "request_payload": attempted_body,
+            "request_content_type": "application/json", "expected_body": "draft response",
+            "bearer_token": draft_token, "confirm_post": "on"})
+        assert "<h1>Novo serviço privado</h1>" in invalid_create and "service-create-error" in invalid_create
+        assert "name='status' value='not-a-code'" in invalid_create and "name='interval' value='45'" in invalid_create
+        assert "value='POST' selected" in invalid_create and "value='application/json' selected" in invalid_create
+        assert "&lt;script&gt;" in invalid_create and "draft response" in invalid_create
+        assert draft_token not in invalid_create and "<script>\"}" not in invalid_create
+        assert "checked" not in re.search(r"<input[^>]+name='confirm_post'[^>]*>", invalid_create)[0]
+        assert " value=" not in re.search(r"<input[^>]+name='bearer_token'[^>]*>", invalid_create)[0]
+        assert "0" == sql(f"SELECT count(*) FROM services WHERE name='Private {prefix}'")
+        redacted = alice.call("/my/new", 400, {
+            **config, "csrf": acsrf, "status": "bad", "request_method": "POST",
+            "request_payload": draft_token, "bearer_token": draft_token,
+            "confirm_post": "on"})
+        assert draft_token not in redacted
         alice.call("/my/new", 303, {**config, "csrf": acsrf})
         private_id = sql(f"SELECT id FROM services WHERE name='Private {prefix}';")
         private = "/my/" + private_id
@@ -125,15 +148,22 @@ def main():
         assert "<dialog" in editor and "data-edit-fallback" in editor
         invalid_edit = alice.call(private, 400, {**config, "csrf": acsrf, "interval": "invalid"})
         assert "open data-edit-error" in invalid_edit and "service-edit-error" in invalid_edit
+        assert "name='interval' value='invalid'" in invalid_edit
+        assert "Os dados anteriores continuam em uso" in invalid_edit
+        assert "60" == sql(f"SELECT interval_seconds FROM services WHERE id='{private_id}'")
         invalid_host = alice.call(private, 400, {**config, "csrf": acsrf, "url": "https://127.0.0.1/"})
         assert "open data-edit-error" in invalid_host and "https://127.0.0.1/" not in invalid_host
-        assert config["url"] in invalid_host
+        assert config["url"] in invalid_host and "name='url' value=''" in invalid_host
         alice.call(private, 303, {**config, "csrf": acsrf, "interval": "90"}, location=private)
         assert "name='interval' value='90'" in alice.call(private, 200)
         custom = {**config, "csrf": acsrf, "interval": "90", "enabled": "",
                   "request_method": "POST", "request_payload": '{"fixture":"<script>"}',
                   "request_content_type": "application/json", "expected_body": "fixture-ok"}
-        alice.call(private, 400, custom)
+        missing_confirmation = alice.call(private, 400, custom)
+        assert "Confirme que o POST" in missing_confirmation
+        assert "value='POST' selected" in missing_confirmation and "fixture-ok" in missing_confirmation
+        assert "checked" not in re.search(r"<input[^>]+name='enabled'[^>]*>", missing_confirmation)[0]
+        assert "checked" not in re.search(r"<input[^>]+name='confirm_post'[^>]*>", missing_confirmation)[0]
         alice.call(private, 303, {**custom, "confirm_post": "on"}, location=private)
         editor = alice.call(private, 200)
         assert "fixture-ok" in editor and "&lt;script&gt;" in editor
@@ -195,6 +225,8 @@ def main():
         changed_target = {**json_config, "url": target + "changed"}
         denied = alice.call(private, 400, changed_target)
         assert "remova ou substitua" in denied
+        assert f"name='url' value='{changed_target['url']}'" in denied
+        assert "Os dados anteriores continuam em uso" in denied
         assert cipher == sql(f"SELECT bearer_token_ciphertext FROM services WHERE id='{private_id}';")
         assert probe_token not in denied and cipher not in denied
         bob.call(private, 404, {**json_config, "csrf": bcsrf, "bearer_token": "fixture-unauthorized"})
@@ -224,14 +256,47 @@ def main():
         admin_csrf = csrf(admin.call("/admin", 200))
         public_config = dict(name=label, url=target, status="200", interval="60", csrf=admin_csrf)
         admin.call("/admin/publish", 400, {**public_config, "bearer_token": "fixture-public-token"})
+        # Reaching installation capacity is an actionable conflict, not a server failure.
+        cap_label = "capacity fixture " + prefix
+        sql(f"""
+            INSERT INTO services(id,name,url,expected_status,interval_seconds,enabled,visibility)
+            SELECT gen_random_uuid(),'{cap_label}','https://example.invalid/capacity',200,60,true,'private'
+            FROM generate_series(1, GREATEST(0, 64-(SELECT count(*)::int FROM services WHERE enabled)));
+        """)
+        try:
+            exhausted = alice.call("/my/new", 409, {**config, "name": "Extra monitored service", "csrf": acsrf})
+            assert "Limite de 64 serviços ativos" in exhausted and "Extra monitored service" in exhausted
+            exhausted_admin = admin.call("/admin/publish", 409, public_config)
+            assert "Limite de 64 serviços ativos" in exhausted_admin
+        finally:
+            sql(f"DELETE FROM services WHERE name='{cap_label}';")
         admin.call("/admin/publish", 303, public_config)
         admin.call("/admin/publish", 409, public_config)
         public_id = sql(f"SELECT id FROM services WHERE name='{label}';")
+        assert sql(f"SELECT managed FROM services WHERE id='{public_id}';") == "t"
+        assert sql(f"SELECT managed FROM services WHERE id='{private_id}';") == "t"
         community = "/community/" + public_id
         details = "/api/v1/services/" + public_id
         assert target not in anon.call(details, 200)
         assert "health" in anon.call(details, 200)
         alice.call(community + "/favorite", 303, {"csrf": acsrf})
+        favorite_label = "favorite fixture " + prefix
+        sql(f"""
+            INSERT INTO services(id,name,url,expected_status,interval_seconds,enabled,visibility)
+            SELECT gen_random_uuid(),'{favorite_label}','https://example.invalid/favorite',200,60,false,'community'
+            FROM generate_series(1,100);
+        """)
+        try:
+            sql(f"""
+                INSERT INTO service_favorites(user_id,service_id)
+                SELECT u.id,s.id FROM users u,services s WHERE u.username='{names[0]}' AND s.name='{favorite_label}'
+                ORDER BY s.id LIMIT 99;
+            """)
+            target_id = sql(f"SELECT s.id FROM services s WHERE s.name='{favorite_label}' AND NOT EXISTS(SELECT 1 FROM service_favorites f WHERE f.service_id=s.id) LIMIT 1")
+            capped = alice.call(f"/community/{target_id}/favorite", 409, {"csrf": acsrf})
+            assert "Limite de 100 favoritos" in capped
+        finally:
+            sql(f"DELETE FROM service_favorites WHERE service_id IN (SELECT id FROM services WHERE name='{favorite_label}'); DELETE FROM services WHERE name='{favorite_label}';")
         alice.call(community + "/comment", 303, {"csrf": acsrf, "body": "<script>text</script>"})
         alice.call(community + "/report", 303, {"csrf": acsrf})
         alice.call(community + "/report", 429, {"csrf": acsrf})
