@@ -701,13 +701,13 @@ fn dashboard(
           <> "</section>"
           <> case status_enabled {
           True ->
-            "<section class='card'>"
+            "<div class='dashboard-grid monitor-secondary'><section class='card'>"
             <> render.section_title(
               icons.Star,
               "Favoritos",
               "Serviços da página Status que você segue.",
             )
-            <> list_or_empty(follow, "Você ainda não segue nenhum serviço.")
+            <> list_or_empty(follow, "Nenhum serviço seguido.")
             <> "</section>"
           False -> ""
         }
@@ -720,10 +720,10 @@ fn dashboard(
               "Indisponibilidades e recuperações recentes.",
             )
             <> case inbox {
-              "" -> "<p class='empty'>Nenhum alerta por enquanto.</p>"
+              "" -> "<p class='empty'>Nenhum alerta recente.</p>"
               rows -> "<ul class='alert-list'>" <> rows <> "</ul>"
             }
-            <> "</section>"
+            <> "</section></div>"
           False -> ""
         }
           <> "<div class='button-row'>"
@@ -910,7 +910,18 @@ fn response_settings_error(form: Form) -> String {
 }
 
 fn token_inputs(configured: Bool) -> String {
-  "<fieldset class='credential-panel'><legend>Autenticação Bearer (opcional)</legend>"
+  "<details class='credential-options'"
+  <> case configured {
+    True -> " open"
+    False -> ""
+  }
+  <> "><summary><span>Autenticação Bearer</span><small>"
+  <> case configured, bearer_token.configured() {
+    True, _ -> "Token configurado"
+    False, True -> "Opcional"
+    False, False -> "Não habilitada"
+  }
+  <> "</small></summary><fieldset class='credential-panel'><legend>Credencial</legend>"
   <> case configured {
     True ->
       "<p class='muted'>Token configurado. Deixe vazio para manter; informe um novo token para substituí-lo.</p>"
@@ -926,14 +937,14 @@ fn token_inputs(configured: Bool) -> String {
   <> case bearer_token.configured() {
     True -> ""
     False ->
-      "<p class='form-error'>Chave de criptografia indisponível. Solicite a configuração ao administrador.</p>"
+      "<p class='validation-help'>Chave de criptografia indisponível. Solicite a configuração ao administrador para usar esta opção.</p>"
   }
   <> case configured {
     True ->
       "<label><input type='checkbox' name='remove_bearer_token'> Remover o token salvo</label>"
     False -> ""
   }
-  <> "<p id='bearer-help' class='validation-help'>O token fica criptografado e não será exibido novamente. O administrador precisa habilitar a chave de criptografia. Ao alterar a URL do endpoint, remova ou substitua o token. Use apenas credenciais com o menor privilégio necessário.</p></fieldset>"
+  <> "<p id='bearer-help' class='validation-help'>O token fica criptografado e não será exibido novamente. O administrador precisa habilitar a chave de criptografia. Ao alterar a URL do endpoint, remova ou substitua o token. Use apenas credenciais com o menor privilégio necessário.</p></fieldset></details>"
 }
 
 fn private_service_error(

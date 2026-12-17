@@ -219,11 +219,11 @@ pub fn dashboard(
       <> render.escape(service.name(config))
       <> "</strong><span class='method-chip'>"
       <> service.request_config(config).method
-      <> "</span>"
-      <> render.status_badge(label(current))
-      <> "<small>"
+      <> "</span><small>"
       <> state_note(current, latest)
-      <> "</small></div><dl class='monitor-readouts'>"
+      <> "</small></div><div class='monitor-state'>"
+      <> render.status_badge(label(current))
+      <> "</div><dl class='monitor-readouts'>"
       <> observation(latest)
       <> "</dl>"
       <> icons.svg(icons.ArrowRight)
@@ -236,7 +236,11 @@ pub fn dashboard(
     _ ->
       "<div class='monitor-summary' aria-label='Resumo dos serviços'>"
       <> summary
-      <> "</div><p class='muted monitor-order'>Falhas e dados desatualizados aparecem primeiro.</p><ul class='monitor-list'>"
+      <> "</div><div class='monitor-toolbar'><h3>Monitores ("
+      <> int.to_string(list.length(entries))
+      <> ")</h3><p class='muted monitor-order'>"
+      <> icons.svg(icons.Activity)
+      <> " Prioridade: falhas primeiro</p></div><div class='monitor-columns' aria-hidden='true'><span>Serviço</span><span>Estado</span><div class='monitor-readouts'><span>HTTP</span><span>Latência</span><span>Última verificação (UTC)</span></div><span></span></div><ul class='monitor-list'>"
       <> rows
       <> "</ul>"
   }

@@ -10,13 +10,10 @@ to start the monitor, web application, and database.
 
 ## Screenshots
 
-Actual PulseBeam v1.0 screens captured in an isolated local instance with
+Actual PulseBeam screens captured in an isolated local instance with
 fictional services and seeded monitoring history. These are demonstration
 screens, not a live status page.
-Status badges pair inline SVG icons with text. The **Theme** menu offers
-**System**, **Light**, and **Dark** and remembers your choice in this browser.
-With JavaScript disabled, the interface follows the system theme. CSS
-animations respect reduced-motion settings.
+Status badges pair inline SVG icons with text. Pulsebeam uses one dark operator console, independent of OS preferences and usable without JavaScript. CSS animations respect reduced-motion settings. See the [visual system](docs/visual-system.md).
 
 ### Deployment profiles
 
@@ -27,25 +24,25 @@ animations respect reduced-motion settings.
 
 ### Shared Status page (optional for self-hosting)
 
-![Public PulseBeam catalog in light mode with arrow, pause, and no-data status badges](docs/screenshots/community-catalog.png)
-
-<details>
-<summary>See the dark theme</summary>
-
-![Public PulseBeam catalog in dark mode showing all four status badges](docs/screenshots/community-dark.png)
-
-</details>
+![Public PulseBeam catalog with arrow, pause, and no-data status badges](docs/screenshots/community-catalog.png)
 
 ### Service history and Health Score
 
 <details>
 <summary>Expand the full service detail</summary>
 
-![Checkout API detail page with uptime, average latency, recent checks, and a six-month Health Score chart](docs/screenshots/service-health.png)
+![Checkout service detail with uptime, average latency, recent checks, and a six-month Health Score chart](docs/screenshots/service-health.png)
 
 </details>
 
 ### My PulseBeam
+
+<details>
+<summary>See the sign-in screen</summary>
+
+![Pulsebeam dark sign-in form](docs/screenshots/login-dark.png)
+
+</details>
 
 ![Signed-in PulseBeam dashboard in dark mode, with service failures and stale observations prioritized](docs/screenshots/my-pulsebeam.png)
 
@@ -69,7 +66,9 @@ The private dashboard prioritizes failures, stale observations, and missing data
 <details>
 <summary>See the mobile layout</summary>
 
-<img src="docs/screenshots/community-mobile.png" width="390" alt="Mobile Status catalog in dark mode with stacked service cards and labeled SVG status badges">
+<img src="docs/screenshots/community-mobile.png" width="390" alt="Mobile shared Status list with labeled SVG status badges">
+
+<img src="docs/screenshots/my-pulsebeam-mobile.png" width="390" alt="Mobile private monitor inventory with prioritized diagnostics">
 
 </details>
 

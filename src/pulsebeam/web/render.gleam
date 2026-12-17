@@ -56,30 +56,46 @@ pub fn html_for(
   send(
     status,
     "text/html; charset=utf-8",
-    "<!doctype html><html lang=pt-BR><head><meta charset=utf-8><meta name=viewport content=\"width=device-width,initial-scale=1\"><title>"
+    "<!doctype html><html lang=pt-BR><head><meta charset=utf-8><meta name=color-scheme content=dark><meta name=viewport content=\"width=device-width,initial-scale=1\"><title>"
       <> escape(title)
       <> " · Pulsebeam</title><style>"
       <> styles.css
       <> "</style>"
       <> theme.head_script
       <> "</head><body><a class='skip-link' href='#content'>Pular para o conteúdo</a><header class='site-header'>"
-      <> "<nav class='site-nav shell' aria-label='Main navigation'><a class='brand' href='/'><span class='brand-mark'>"
+      <> "<nav class='site-nav shell' aria-label='Navegação principal'><a class='brand' href='/'><span class='brand-mark'>"
       <> icons.svg(icons.Pulse)
       <> "</span>Pulsebeam</a>"
-      <> theme.control
       <> "<div class='site-links'>"
       <> case status_enabled {
-      True -> "<a href='/status'>" <> icons.svg(icons.Grid) <> "Status</a>"
+      True ->
+        "<a href='/status'"
+        <> current(title == "Status")
+        <> ">"
+        <> icons.svg(icons.Grid)
+        <> "Status</a>"
       False -> ""
     }
       <> case envoy.get("PULSEBEAM_WEB_ORIGIN") {
-      Ok(_) -> "<a href='/my'>" <> icons.svg(icons.Lock) <> "My PulseBeam</a>"
+      Ok(_) ->
+        "<a href='/my'"
+        <> current(title == "My PulseBeam")
+        <> ">"
+        <> icons.svg(icons.Lock)
+        <> "My PulseBeam</a>"
       Error(_) -> ""
     }
       <> "</div></nav></header><main class='main-shell shell' id='content' tabindex='-1'>"
       <> content
       <> "</main><footer class='site-footer'><div class='shell'>Pulsebeam · Service monitoring</div></footer></body></html>",
   )
+}
+
+fn current(active: Bool) -> String {
+  case active {
+    True -> " aria-current='page'"
+    False -> ""
+  }
 }
 
 pub fn status_badge(state: String) -> String {

@@ -1,34 +1,14 @@
-// The inline bootstrap runs before paint. Only this exact script is allowed by
+// This inline script progressively enhances forms. Its exact bytes are allowed by
 // the Content Security Policy; the HTTP smoke test checks the hash stays in sync.
 pub const csp_directive =
-  "; script-src 'sha256-QEDNXq5NRVyUGRzViU9TGHbqYlIePVxWALDJ//OqNec='"
+  "; script-src 'sha256-QyH0FETiT5KEmBe3mIYfQT+gc977N1W1FRZuyLQjhcA='"
 
 pub const head_script =
   "<script>(() => {
-  const key = 'pulsebeam.theme';
-  const root = document.documentElement;
-  function apply(value) {
-    if (value === 'dark' || value === 'light') root.dataset.theme = value;
-    else delete root.dataset.theme;
-  }
-  try { apply(localStorage.getItem(key)); } catch {}
   document.addEventListener('DOMContentLoaded', () => {
-    setupTheme();
     setupEditor();
     setupRequestForms();
   });
-  function setupTheme() {
-    const control = document.querySelector('#theme-control');
-    control.value = root.dataset.theme || 'system';
-    control.closest('.theme-picker').hidden = false;
-    control.addEventListener('change', () => {
-      apply(control.value);
-      try {
-        if (control.value === 'system') localStorage.removeItem(key);
-        else localStorage.setItem(key, control.value);
-      } catch {}
-    });
-  }
   function setupRequestForms() {
     document.querySelectorAll('select[name=request_method]').forEach(method => {
       const form = method.form;
@@ -81,6 +61,3 @@ pub const head_script =
     if (fallback.hasAttribute('data-edit-error')) dialog.showModal();
   }
 })();</script>"
-
-pub const control =
-  "<div class='theme-picker' hidden><label for='theme-control'>Theme</label><select id='theme-control'><option value='system'>System</option><option value='light'>Light</option><option value='dark'>Dark</option></select></div>"
