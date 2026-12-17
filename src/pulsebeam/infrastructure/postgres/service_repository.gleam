@@ -23,9 +23,9 @@ pub fn insert(
         expected_status,
         interval_seconds,
         enabled,
-        visibility
+        visibility, request_method, request_payload, request_content_type, expected_body
       )
-      VALUES ($1::uuid, $2, $3, $4, $5, $6, $7)
+      VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
       ",
     )
     |> pog.parameter(
@@ -42,6 +42,7 @@ pub fn insert(
     |> pog.parameter(
       pog.text(visibility_to_string(service.visibility(monitored_service))),
     )
+    |> apply_request(monitored_service)
 
   case pog.execute(query, connection) {
     Ok(_) -> Ok(Nil)
@@ -74,6 +75,10 @@ fn service_row_decoder() -> decode.Decoder(ServiceRow) {
   use enabled <- decode.field(5, decode.bool)
   use visibility <- decode.field(6, decode.string)
 
+  use method <- decode.field(7, decode.string)
+  use payload <- decode.field(8, decode.string)
+  use content_type <- decode.field(9, decode.string)
+  use expected_body <- decode.field(10, decode.string)
   decode.success(ServiceRow(
     id:,
     name:,
@@ -82,6 +87,12 @@ fn service_row_decoder() -> decode.Decoder(ServiceRow) {
     interval_seconds:,
     enabled:,
     visibility:,
+    request_config: service.RequestConfig(
+      method,
+      payload,
+      content_type,
+      expected_body,
+    ),
   ))
 }
 
@@ -94,6 +105,7 @@ type ServiceRow {
     interval_seconds: Int,
     enabled: Bool,
     visibility: String,
+    request_config: service.RequestConfig,
   )
 }
 
@@ -120,6 +132,7 @@ fn row_to_service(
     interval_seconds,
     enabled,
     visibility,
+    request_config,
   ) = row
 
   use service_id <- result.try(
@@ -138,6 +151,7 @@ fn row_to_service(
     enabled,
     service_visibility,
   )
+  |> result.try(fn(config) { service.with_request(config, request_config) })
   |> result.map_error(fn(_) { InvalidPersistedData })
 }
 
@@ -155,7 +169,7 @@ pub fn find_by_id(
         expected_status,
         interval_seconds,
         enabled,
-        visibility
+        visibility, request_method, request_payload, request_content_type, expected_body
       FROM services
       WHERE id = $1::uuid
       LIMIT 1
@@ -200,7 +214,7 @@ pub fn update(
         expected_status = $4,
         interval_seconds = $5,
         enabled = $6,
-        visibility = $7
+        visibility = $7, request_method = $8, request_payload = $9, request_content_type = $10, expected_body = $11
       WHERE id = $1::uuid
       ",
     )
@@ -218,6 +232,7 @@ pub fn update(
     |> pog.parameter(
       pog.text(visibility_to_string(service.visibility(monitored_service))),
     )
+    |> apply_request(monitored_service)
 
   case pog.execute(query, connection) {
     Ok(pog.Returned(count: 0, ..)) -> Error(NotFound)
@@ -278,7 +293,7 @@ fn list_rows(
           expected_status,
           interval_seconds,
           enabled,
-          visibility
+          visibility, request_method, request_payload, request_content_type, expected_body
         FROM services
         ORDER BY name ASC, id ASC
       ",
@@ -294,4 +309,13 @@ fn list_rows(
 
     Error(_) -> Error(QueryFailed)
   }
+}
+
+fn apply_request(query: pog.Query(a), config: service.Service) -> pog.Query(a) {
+  let req = service.request_config(config)
+  query
+  |> pog.parameter(pog.text(req.method))
+  |> pog.parameter(pog.text(req.payload))
+  |> pog.parameter(pog.text(req.content_type))
+  |> pog.parameter(pog.text(req.expected_body))
 }

@@ -11,6 +11,7 @@ pub type ServiceCheckError {
 
 pub type ServiceCheckOutcome {
   HttpResponse(Int)
+  HttpContentMismatch(Int)
   Failure(ServiceCheckError)
 }
 
@@ -75,4 +76,25 @@ pub fn outcome(service_check: ServiceCheck) -> ServiceCheckOutcome {
 
 pub fn service_id(service_check: ServiceCheck) -> ServiceId {
   service_check.service_id
+}
+
+pub fn from_http_result(
+  config: service.Service,
+  at: timestamp.Timestamp,
+  result: Result(#(Int, Bool), ServiceCheckError),
+  latency: Option(Int),
+) -> ServiceCheck {
+  let expected_status = service.expected_status(config)
+  case result {
+    Ok(#(code, False)) if code == expected_status ->
+      ServiceCheck(
+        service.id(config),
+        at,
+        latency,
+        HttpContentMismatch(code),
+        Down,
+      )
+    Ok(#(code, _)) -> from_result(config, at, Ok(code), latency)
+    Error(error) -> from_result(config, at, Error(error), latency)
+  }
 }

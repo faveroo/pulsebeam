@@ -30,7 +30,7 @@ pub fn scheduled_check_is_persisted_in_postgres_test() {
   let assert Ok(Nil) = service_repository.insert(database, monitored_service)
 
   // HTTP falso: nenhuma chamada à internet.
-  let transport = ports.HttpTransport(get: fn(_) { Ok(200) })
+  let transport = ports.stub(fn(_) { Ok(200) })
 
   let clock =
     ports.Clock(
@@ -104,7 +104,7 @@ pub fn periodic_checks_are_persisted_test() {
   let assert Ok(Nil) = service_repository.insert(database, monitored_service)
 
   // Evita HTTP real, mas mantém o PostgreSQL real.
-  let transport = ports.HttpTransport(get: fn(_) { Ok(200) })
+  let transport = ports.stub(fn(_) { Ok(200) })
 
   let clock =
     ports.Clock(

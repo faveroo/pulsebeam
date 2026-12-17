@@ -19,7 +19,7 @@ pub fn scheduled_check_reaches_persistence_test() {
     )
 
   // Dependências falsas para evitar HTTP real.
-  let transport = ports.HttpTransport(get: fn(_) { Ok(200) })
+  let transport = ports.stub(fn(_) { Ok(200) })
 
   let clock =
     ports.Clock(

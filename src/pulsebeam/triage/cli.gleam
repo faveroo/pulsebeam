@@ -141,6 +141,8 @@ fn show_prior_failure(earlier: Option(service_check.ServiceCheck)) -> String {
 
 fn observation(check: service_check.ServiceCheck) -> String {
   let outcome = case check.outcome {
+    service_check.HttpContentMismatch(http) ->
+      "HTTP " <> int.to_string(http) <> " (conteúdo esperado não confirmado)"
     service_check.HttpResponse(http) -> "HTTP " <> int.to_string(http)
     service_check.Failure(reason) ->
       case reason {

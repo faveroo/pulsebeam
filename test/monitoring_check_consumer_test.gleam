@@ -17,7 +17,7 @@ pub fn scheduler_event_produces_service_check_test() {
       service.Private,
     )
 
-  let transport = ports.HttpTransport(get: fn(_) { Ok(200) })
+  let transport = ports.stub(fn(_) { Ok(200) })
 
   let clock =
     ports.Clock(
@@ -53,7 +53,7 @@ pub fn consumer_finishes_queued_checks_before_stopping_test() {
       service.Private,
     )
 
-  let transport = ports.HttpTransport(get: fn(_) { Ok(200) })
+  let transport = ports.stub(fn(_) { Ok(200) })
 
   let clock =
     ports.Clock(

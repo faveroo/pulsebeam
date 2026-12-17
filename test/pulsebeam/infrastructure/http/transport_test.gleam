@@ -89,3 +89,54 @@ pub fn transport_returns_http_503_test() {
 
   assert http.get(local_url(503)) == Ok(503)
 }
+
+fn custom_check(
+  method: String,
+  payload: String,
+  content_type: String,
+  returned: String,
+  expected: String,
+) -> service_check.ServiceCheck {
+  let assert Ok(port) =
+    http_server.start_expected(method, payload, content_type, returned)
+  let assert Ok(config) =
+    service.new(
+      "Fixture",
+      "http://127.0.0.1:" <> int.to_string(port) <> "/",
+      200,
+      60,
+      service.Private,
+    )
+  let assert Ok(config) =
+    service.with_request(
+      config,
+      service.RequestConfig(method, payload, content_type, expected),
+    )
+  live.run(config)
+}
+
+pub fn post_sends_payload_and_content_type_test() {
+  let check =
+    custom_check(
+      "POST",
+      "{\"ping\":true}",
+      "application/json",
+      "{\"healthy\":true}",
+      "\"healthy\":true",
+    )
+  assert check.status == service_check.Up
+  assert check.outcome == service_check.HttpResponse(200)
+}
+
+pub fn get_body_mismatch_is_down_and_preserves_status_test() {
+  let check = custom_check("GET", "", "", "broken", "healthy")
+  assert check.status == service_check.Down
+  assert check.outcome == service_check.HttpContentMismatch(200)
+  let assert option.Some(_) = check.latency_ms
+}
+
+pub fn head_without_body_test() {
+  let check = custom_check("HEAD", "", "", "", "")
+  assert check.status == service_check.Up
+  assert check.outcome == service_check.HttpResponse(200)
+}

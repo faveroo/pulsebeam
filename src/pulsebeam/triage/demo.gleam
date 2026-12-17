@@ -73,6 +73,10 @@ fn show_reading(reading: triage.Reading) -> String {
   case reading {
     triage.Observed(check) -> {
       let outcome = case check.outcome {
+        service_check.HttpContentMismatch(code) ->
+          "HTTP "
+          <> int.to_string(code)
+          <> " (conteúdo esperado não confirmado)"
         service_check.HttpResponse(code) -> "HTTP " <> int.to_string(code)
         service_check.Failure(_) -> "falha de transporte"
       }

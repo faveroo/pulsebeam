@@ -33,7 +33,7 @@ pub fn successful_check_uses_monotonic_latency_test() {
   let monitored_service = monitored_service()
   let checked_at = timestamp.from_unix_seconds(1_700_000_000)
 
-  let transport = ports.HttpTransport(get: fn(_) { Ok(200) })
+  let transport = ports.stub(fn(_) { Ok(200) })
 
   let clock = fake_clock(checked_at, 1000, 1042)
 
@@ -49,7 +49,7 @@ pub fn successful_check_uses_monotonic_latency_test() {
 pub fn unexpected_http_status_is_down_test() {
   let monitored_service = monitored_service()
 
-  let transport = ports.HttpTransport(get: fn(_) { Ok(503) })
+  let transport = ports.stub(fn(_) { Ok(503) })
 
   let clock = fake_clock(timestamp.from_unix_seconds(1_700_000_000), 200, 205)
 
@@ -63,8 +63,7 @@ pub fn unexpected_http_status_is_down_test() {
 pub fn transport_failure_has_no_latency_test() {
   let monitored_service = monitored_service()
 
-  let transport =
-    ports.HttpTransport(get: fn(_) { Error(service_check.Timeout) })
+  let transport = ports.stub(fn(_) { Error(service_check.Timeout) })
 
   let clock = fake_clock(timestamp.from_unix_seconds(1_700_000_000), 1000, 1050)
 

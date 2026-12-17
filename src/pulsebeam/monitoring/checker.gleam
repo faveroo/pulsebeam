@@ -12,7 +12,7 @@ pub fn run(
 
   let started_at = clock.monotonic_ms()
 
-  let result = transport.get(service.url(monitored_service))
+  let result = transport.check(monitored_service)
 
   let finished_at = clock.monotonic_ms()
 
@@ -21,5 +21,10 @@ pub fn run(
     Error(_) -> None
   }
 
-  service_check.from_result(monitored_service, checked_at, result, latency_ms)
+  service_check.from_http_result(
+    monitored_service,
+    checked_at,
+    result,
+    latency_ms,
+  )
 }

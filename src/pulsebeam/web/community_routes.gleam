@@ -262,6 +262,7 @@ fn admin_action(
                 Ok(input) ->
                   case
                     private_endpoint.allowed(input.url, config.allowed_hosts)
+                    && input.request_config == service.default_request()
                     && input.interval_seconds >= 30
                     && input.interval_seconds <= 86_400
                     && string.length(input.name) <= 100

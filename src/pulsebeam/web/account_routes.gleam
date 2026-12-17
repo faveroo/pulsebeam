@@ -109,7 +109,7 @@ pub fn read_form(req: WebRequest, config: Config) -> Result(Form, WebResponse) {
         "Origem ou formato do formulário não permitido.",
       ))
     True, Ok(bytes) if bytes > 0 && bytes <= 8192 ->
-      case mist.read_body(req, max_body_limit: 8192) {
+      case mist.read_body(req, max_body_limit: 32_768) {
         Ok(body) ->
           case bit_array.to_string(body.body) |> result.try(uri.parse_query) {
             Ok(form) ->
@@ -166,12 +166,33 @@ pub fn input(name: String, label: String, value: String) -> String {
 pub fn settings(form: Form) -> Result(Settings, Nil) {
   use status <- result.try(int.parse(field(form, "status")))
   use interval <- result.try(int.parse(field(form, "interval")))
+  let method = case field(form, "request_method") {
+    "" -> "GET"
+    value -> value
+  }
+  let custom =
+    service.RequestConfig(
+      method,
+      field(form, "request_payload"),
+      field(form, "request_content_type"),
+      field(form, "expected_body"),
+    )
+  use _ <- result.try(
+    case
+      service.valid_request(custom)
+      && { method != "POST" || field(form, "confirm_post") == "on" }
+    {
+      True -> Ok(Nil)
+      False -> Error(Nil)
+    },
+  )
   Ok(Settings(
     field(form, "name"),
     field(form, "url"),
     status,
     interval,
     field(form, "enabled") == "on",
+    custom,
   ))
 }
 
@@ -445,6 +466,7 @@ fn account_action(
         )
           <> form_start("/my/new", session)
           <> settings_inputs("", "", 200, 60, True)
+          <> request_inputs(service.default_request())
           <> "<button type='submit'>Criar</button></form></section>",
       )
     Get, ["my", raw] ->
@@ -742,10 +764,62 @@ fn own_detail(
       service.interval_seconds(config),
       service.is_enabled(config),
     )
+      <> request_inputs(service.request_config(config))
       <> "<div class='button-row edit-actions'><button type='submit'>Salvar alterações</button>"
       <> "<button type='button' hidden data-edit-close>Cancelar</button></div></form></div></details>"
       <> "<dialog class='service-editor' id='service-edit-dialog' aria-labelledby='service-edit-title' data-edit-dialog"
       <> dialog_description
       <> "><h2 id='service-edit-title'>Editar serviço</h2></dialog>",
   )
+}
+
+fn select_option(value: String, selected: String) -> String {
+  "<option value='"
+  <> render.escape(value)
+  <> "'"
+  <> case value == selected {
+    True -> " selected"
+    False -> ""
+  }
+  <> ">"
+  <> case value {
+    "" -> "Padrão"
+    _ -> render.escape(value)
+  }
+  <> "</option>"
+}
+
+fn request_inputs(config: service.RequestConfig) -> String {
+  let methods =
+    list.map(["GET", "HEAD", "POST"], fn(method) {
+      select_option(method, config.method)
+    })
+    |> string.concat
+  let types =
+    list.map(
+      [
+        "",
+        "application/json",
+        "text/plain",
+        "application/xml",
+        "application/x-www-form-urlencoded",
+      ],
+      fn(value) { select_option(value, config.content_type) },
+    )
+    |> string.concat
+  "<fieldset><legend>Requisição e validação</legend>"
+  <> "<label class='field'>Método HTTP<select name='request_method'>"
+  <> methods
+  <> "</select></label>"
+  <> "<label class='field'>Content-Type (somente POST)<select name='request_content_type'>"
+  <> types
+  <> "</select></label>"
+  <> "<label class='field'>Payload (somente POST, até 8 KiB)<textarea name='request_payload' maxlength='8192'>"
+  <> render.escape(config.payload)
+  <> "</textarea></label>"
+  <> "<label class='field'>Conteúdo esperado (trecho literal, opcional)<textarea name='expected_body' maxlength='1024'>"
+  <> render.escape(config.expected_body)
+  <> "</textarea></label>"
+  <> "<p class='muted'>Não inclua credenciais ou dados sensíveis. HEAD não permite validar o corpo. A resposta deve conter o trecho exato, até 64 KiB.</p>"
+  <> "<label><input type='checkbox' name='confirm_post'> Entendo que POST será repetido automaticamente e pode causar alterações. Use apenas endpoints de teste, sem efeitos indesejados.</label></fieldset>"
 }

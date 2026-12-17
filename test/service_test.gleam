@@ -265,3 +265,22 @@ pub fn reconstituted_service_preserves_disabled_state_test() {
 
   assert service.is_enabled(monitored_service) == False
 }
+
+pub fn validates_custom_request_test() {
+  assert service.valid_request(service.default_request())
+  assert service.valid_request(service.RequestConfig(
+    "POST",
+    "{}",
+    "application/json",
+    "ok",
+  ))
+  assert !service.valid_request(service.RequestConfig("GET", "{}", "", ""))
+  assert !service.valid_request(service.RequestConfig("HEAD", "", "", "ok"))
+  assert !service.valid_request(service.RequestConfig("DELETE", "", "", ""))
+  assert !service.valid_request(service.RequestConfig(
+    "POST",
+    "",
+    "text/plain\r\nAuthorization:",
+    "",
+  ))
+}

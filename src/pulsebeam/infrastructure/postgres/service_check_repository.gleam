@@ -175,6 +175,10 @@ fn outcome_to_columns(
 ) -> #(Option(Int), Option(String)) {
   case outcome {
     service_check.HttpResponse(code) -> #(Some(code), None)
+    service_check.HttpContentMismatch(code) -> #(
+      Some(code),
+      Some("content_mismatch"),
+    )
 
     service_check.Failure(error) -> #(None, Some(error_to_string(error)))
   }
@@ -225,6 +229,9 @@ fn outcome_from_columns(
     Some(code), None if code >= 100 && code <= 599 ->
       Ok(service_check.HttpResponse(code))
 
+    Some(code), Some("content_mismatch") if code >= 100 && code <= 599 ->
+      Ok(service_check.HttpContentMismatch(code))
+
     None, Some("timeout") -> Ok(service_check.Failure(service_check.Timeout))
 
     None, Some("connection_failed") ->
@@ -256,7 +263,9 @@ fn row_to_check(
   ))
 
   case outcome, status {
-    service_check.Failure(_), service_check.Up -> Error(InvalidPersistedData)
+    service_check.Failure(_), service_check.Up
+    | service_check.HttpContentMismatch(_), service_check.Up
+    -> Error(InvalidPersistedData)
 
     _, _ ->
       Ok(service_check.ServiceCheck(

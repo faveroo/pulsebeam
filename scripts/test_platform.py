@@ -130,6 +130,18 @@ def main():
         assert config["url"] in invalid_host
         alice.call(private, 303, {**config, "csrf": acsrf, "interval": "90"}, location=private)
         assert "name='interval' value='90'" in alice.call(private, 200)
+        custom = {**config, "csrf": acsrf, "interval": "90", "enabled": "",
+                  "request_method": "POST", "request_payload": '{"fixture":"<script>"}',
+                  "request_content_type": "application/json", "expected_body": "fixture-ok"}
+        alice.call(private, 400, custom)
+        alice.call(private, 303, {**custom, "confirm_post": "on"}, location=private)
+        editor = alice.call(private, 200)
+        assert "fixture-ok" in editor and "&lt;script&gt;" in editor
+        assert "<script>\"}" not in editor
+        assert "POST" == sql(f"SELECT request_method FROM services WHERE id='{private_id}';")
+        assert "fixture-ok" not in bob.call("/my", 200)
+        alice.call(private, 400, {**custom, "request_method": "HEAD", "confirm_post": "on"})
+
         bob.call(private, 404)
         bob.call(private, 404, {**config, "csrf": bcsrf})
         anon.call("/api/v1/services/" + private_id, 404)

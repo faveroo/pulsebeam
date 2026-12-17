@@ -66,6 +66,7 @@ pub fn owner_only_access_and_private_visibility_test() {
       200,
       60,
       True,
+      service.default_request(),
     )
   assert private_services.create_owned(db, owner, settings, [])
     == Error(private_services.EndpointNotAllowed)
@@ -79,10 +80,23 @@ pub fn owner_only_access_and_private_visibility_test() {
     == Error(private_services.NotFound)
   assert private_services.list_owned(db, owner) == Ok([created])
   let changed =
-    private_services.Settings(..settings, enabled: False, name: "Paused")
+    private_services.Settings(
+      ..settings,
+      enabled: False,
+      name: "Paused",
+      request_config: service.RequestConfig(
+        "POST",
+        "{}",
+        "application/json",
+        "ok",
+      ),
+    )
   let assert Ok(updated) =
     private_services.update_owned(db, owner, id, changed, allowed)
   assert service.id(updated) == id
+  assert service.request_config(updated) == changed.request_config
+  assert private_services.find_owned(db, owner, id) == Ok(Some(updated))
+  assert private_services.find_owned(db, other, id) == Ok(None)
   assert !service.is_enabled(updated)
   assert private_services.find_owned(db, owner, id) == Ok(Some(updated))
   let assert Ok(_) =
