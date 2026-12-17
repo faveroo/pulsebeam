@@ -4,6 +4,7 @@ import gleam/http/request
 import gleam/httpc
 import gleam/result
 import gleam/string
+import pulsebeam/json_fields
 import pulsebeam/monitoring/ports
 import pulsebeam/private_endpoint
 import pulsebeam/service
@@ -43,7 +44,7 @@ fn get(url: String) -> Result(Int, service_check.ServiceCheckError) {
 
 fn check(
   config: service.Service,
-) -> Result(#(Int, Bool), service_check.ServiceCheckError) {
+) -> Result(#(Int, service_check.BodyCheck), service_check.ServiceCheckError) {
   let custom = service.request_config(config)
   use req <- result.try(
     request.to(service.url(config))
@@ -62,15 +63,33 @@ fn check(
     _ -> req
   }
   use response <- result.try(send(req))
-  let matched = case custom.expected_body {
-    "" -> True
-    expected ->
-      case
-        bit_array.byte_size(response.body) <= 65_536,
-        bit_array.to_string(response.body)
-      {
-        True, Ok(body) -> string.contains(body, expected)
-        _, _ -> False
+  let matched = case
+    custom.expected_body,
+    response.status == service.expected_status(config)
+  {
+    "", _ | _, False -> service_check.BodyMatched
+    expected, True ->
+      case bit_array.byte_size(response.body) <= 65_536 {
+        False -> service_check.BodyUnavailable
+        True ->
+          case bit_array.to_string(response.body) {
+            Error(_) -> service_check.BodyUnavailable
+            Ok(body) ->
+              case custom.expected_body_mode {
+                "json_fields" ->
+                  case json_fields.match_fields(expected, body) {
+                    json_fields.Matched -> service_check.BodyMatched
+                    json_fields.InvalidJson -> service_check.BodyInvalidJson
+                    json_fields.Mismatch -> service_check.BodyJsonMismatch
+                    json_fields.Unavailable -> service_check.BodyUnavailable
+                  }
+                _ ->
+                  case string.contains(body, expected) {
+                    True -> service_check.BodyMatched
+                    False -> service_check.BodyContentMismatch
+                  }
+              }
+          }
       }
   }
   Ok(#(response.status, matched))

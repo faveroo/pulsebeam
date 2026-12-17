@@ -1,4 +1,5 @@
 import gleam/string
+import pulsebeam/json_fields
 import youid/uuid
 
 pub type Visibility {
@@ -24,20 +25,35 @@ pub type RequestConfig {
     payload: String,
     content_type: String,
     expected_body: String,
+    expected_body_mode: String,
   )
 }
 
 pub fn default_request() -> RequestConfig {
-  RequestConfig("GET", "", "", "")
+  RequestConfig("GET", "", "", "", "contains")
 }
 
 pub fn valid_request(config: RequestConfig) -> Bool {
-  let RequestConfig(method, payload, content_type, expected_body) = config
+  let RequestConfig(
+    method,
+    payload,
+    content_type,
+    expected_body,
+    expected_body_mode,
+  ) = config
   { method == "GET" || method == "HEAD" || method == "POST" }
   && { method == "POST" || { payload == "" && content_type == "" } }
-  && { method != "HEAD" || expected_body == "" }
+  && {
+    method != "HEAD"
+    || { expected_body == "" && expected_body_mode == "contains" }
+  }
   && string.byte_size(payload) <= 8192
   && string.byte_size(expected_body) <= 1024
+  && case expected_body_mode {
+    "contains" -> True
+    "json_fields" -> json_fields.valid_expectation(expected_body)
+    _ -> False
+  }
   && {
     content_type == ""
     || content_type == "application/json"

@@ -141,6 +141,12 @@ fn show_prior_failure(earlier: Option(service_check.ServiceCheck)) -> String {
 
 fn observation(check: service_check.ServiceCheck) -> String {
   let outcome = case check.outcome {
+    service_check.HttpInvalidJson(http) ->
+      "HTTP " <> int.to_string(http) <> " (JSON inválido)"
+    service_check.HttpJsonMismatch(http) ->
+      "HTTP " <> int.to_string(http) <> " (campos JSON diferentes)"
+    service_check.HttpBodyUnavailable(http) ->
+      "HTTP " <> int.to_string(http) <> " (corpo indisponível para validação)"
     service_check.HttpContentMismatch(http) ->
       "HTTP " <> int.to_string(http) <> " (conteúdo esperado não confirmado)"
     service_check.HttpResponse(http) -> "HTTP " <> int.to_string(http)

@@ -177,6 +177,10 @@ pub fn settings(form: Form) -> Result(Settings, Nil) {
       field(form, "request_payload"),
       field(form, "request_content_type"),
       field(form, "expected_body"),
+      case field(form, "expected_body_mode") {
+        "" -> "contains"
+        value -> value
+      },
     )
   use _ <- result.try(
     case
