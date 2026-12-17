@@ -84,7 +84,7 @@ deletion.
 CI checks exact locked Hex versions via the OSV querybatch API. An unavailable
 or incomplete audit fails the check; an advisory requires evaluation before
 merge. This is not an audit of every library, OTP, the base OS or image layer.
-The Rebar3 CI pin is 3.28.1, the version recommended by
+The Rebar3 CI and Docker build pin is 3.28.1, the version recommended by
 [Hex's registry-signing follow-up](https://hex.pm/blog/security-incident-follow-up).
 Gleam's registry signing transition must be monitored separately; the pinned
 Gleam release is unchanged until a compatible verified update is available.
@@ -92,7 +92,10 @@ Gleam release is unchanged until a compatible verified update is available.
 For production builds, record deployed image digests and scan the exact
 built image and PostgreSQL/base images using an approved, up-to-date scanner
 (e.g. Docker Scout or Trivy). Confirm OS/OTP packages, review advisories,
-and rebuild/test before deliberate image upgrades. Tags used by development
-and CI can move; registry scanning, immutable release promotion and actual
-host/firewall controls are operator responsibilities, not guarantees conferred
-by green CI.
+and rebuild/test before deliberate image upgrades. Base images and CI fixture images are pinned to verified official registry
+manifest-list digests (2026-12-17). Review those pins regularly: fetch updated
+official manifest digests, compare platform support and vulnerability findings,
+rebuild in CI and promote a tested image deliberately. Pins improve
+reproducibility, not immunity to vulnerabilities; registry scanning, immutable
+release promotion and actual host/firewall controls remain operator
+responsibilities, not guarantees conferred by green CI.

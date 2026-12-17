@@ -19,7 +19,7 @@ sed -e 's/listen 443 ssl;/listen 18443 ssl;/' \
 cid=$(docker run -d --network host \
     -v "$tmp/tls:/etc/nginx/tls:ro" \
     -v "$tmp/default.conf:/etc/nginx/conf.d/default.conf:ro" \
-    nginx:stable-alpine)
+    nginx:stable-alpine@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce)
 docker exec "$cid" nginx -t
 
 request() {

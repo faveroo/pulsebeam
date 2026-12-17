@@ -1,7 +1,7 @@
 name: pulsebeam-selfhost
 services:
   postgres:
-    image: postgres:17-alpine
+    image: postgres:17-alpine@sha256:af0fdbc877fc571fd90e131fc083cd84b6ab35e2123a34192592c016cffb8428
     restart: unless-stopped
     environment:
       POSTGRES_USER: pulsebeam
@@ -17,7 +17,7 @@ services:
     networks: [database]
 
   migrate:
-    image: postgres:17-alpine
+    image: postgres:17-alpine@sha256:af0fdbc877fc571fd90e131fc083cd84b6ab35e2123a34192592c016cffb8428
     entrypoint: ["/bin/sh", "/setup/migrate.sh"]
     environment:
       PGHOST: postgres
