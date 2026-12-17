@@ -1,6 +1,6 @@
 # Contributing to PulseBeam
 
-PulseBeam is being developed incrementally with an engineering-first workflow.
+PulseBeam is developed incrementally with an engineering-first workflow. Read the repository-wide [AGENTS.md](AGENTS.md), [security and performance guidelines](docs/security-performance-guidelines.md) and [design guidelines](docs/design-guidelines.md) before starting work. **Security comes first, always.** The PR checklist applies to both human and agent contributions.
 
 ## Development flow
 
@@ -26,7 +26,7 @@ Examples:
 ```text
 feature/http-check
 feature/service-status
- docs/domain-model
+docs/domain-model
 ```
 
 ## Commit style
@@ -54,14 +54,15 @@ Keep PRs focused. A PR should explain:
 
 ## Gleam quality checks
 
-Once implementation begins, source changes should normally pass:
+Source changes must pass the following using the repository toolchain and an isolated migrated test database:
 
 ```sh
-gleam format
+gleam format --check
+gleam check
 gleam test
 ```
 
-Additional checks may be added when CI is introduced.
+Follow [Local development](docs/development.md) for setup. Run relevant HTTP smoke tests, deterministic triage checks, migration/Compose checks and, for interface changes, the design acceptance checklist. Required CI in `.github/workflows/ci.yml` must pass before merge. Document security implications and measured performance changes; never bypass a security check to improve speed.
 
 ## Engineering documentation
 

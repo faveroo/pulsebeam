@@ -344,6 +344,10 @@ See the [Product Backlog](docs/backlog.md) for the detailed scope and acceptance
 - [Persistence Architecture](docs/persistence.md)
 - [Local Development](docs/development.md)
 
+## Contributing
+
+Contributors and automated agents must follow [AGENTS.md](AGENTS.md), the [design guidelines](docs/design-guidelines.md), and the [security and performance guidelines](docs/security-performance-guidelines.md). Security comes first. See [CONTRIBUTING.md](CONTRIBUTING.md) for the development and PR workflow.
+
 ## License
 
 PulseBeam is released under the [MIT License](LICENSE).
