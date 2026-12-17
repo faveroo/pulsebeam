@@ -91,6 +91,7 @@ pub opaque type Service {
     visibility: Visibility,
     request_config: RequestConfig,
     bearer_token_ciphertext: Option(String),
+    managed: Bool,
   )
 }
 
@@ -132,6 +133,7 @@ pub fn new(
         visibility,
         default_request(),
         None,
+        False,
       ))
   }
 }
@@ -170,6 +172,7 @@ pub fn reconstitute(
         visibility: visibility,
         request_config: default_request(),
         bearer_token_ciphertext: None,
+        managed: False,
       ))
   }
 }
@@ -244,6 +247,16 @@ fn generate_id() -> ServiceId {
 /// Ciphertext only; never use this field when rendering a service.
 pub fn bearer_token_ciphertext(config: Service) -> Option(String) {
   config.bearer_token_ciphertext
+}
+
+/// Web-managed configuration must satisfy runtime egress policy.
+pub fn is_managed(config: Service) -> Bool {
+  config.managed
+}
+
+/// Server-controlled provenance; never set from submitted form data.
+pub fn with_managed(config: Service, managed: Bool) -> Service {
+  Service(..config, managed:)
 }
 
 pub fn has_bearer_token(config: Service) -> Bool {

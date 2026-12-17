@@ -38,5 +38,6 @@ pub fn same_check_config(a: service.Service, b: service.Service) -> Bool {
   && service.expected_status(a) == service.expected_status(b)
   && service.request_config(a) == service.request_config(b)
   && service.bearer_token_ciphertext(a) == service.bearer_token_ciphertext(b)
+  && service.is_managed(a) == service.is_managed(b)
   && service.interval_seconds(a) == service.interval_seconds(b)
 }

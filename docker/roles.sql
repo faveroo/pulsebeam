@@ -12,7 +12,15 @@ ALTER ROLE pulsebeam_web PASSWORD :'web_password';
 ALTER ROLE pulsebeam_monitor PASSWORD :'monitor_password';
 GRANT USAGE ON SCHEMA public TO pulsebeam_web, pulsebeam_monitor;
 
-GRANT SELECT, INSERT, UPDATE ON services TO pulsebeam_web;
+-- Provenance is not writable by the web role, even by direct SQL.
+REVOKE INSERT, UPDATE ON services FROM pulsebeam_web;
+GRANT SELECT ON services TO pulsebeam_web;
+GRANT INSERT (id, owner_id, name, url, expected_status, interval_seconds, enabled, visibility,
+  request_method, request_payload, request_content_type, expected_body, expected_body_mode,
+  bearer_token_ciphertext) ON services TO pulsebeam_web;
+GRANT UPDATE (name, url, expected_status, interval_seconds, enabled, visibility,
+  request_method, request_payload, request_content_type, expected_body, expected_body_mode,
+  bearer_token_ciphertext) ON services TO pulsebeam_web;
 GRANT SELECT ON service_checks, incidents, status_upgrade_default TO pulsebeam_web;
 GRANT SELECT ON users TO pulsebeam_web;
 GRANT INSERT (username, password_hash) ON users TO pulsebeam_web;

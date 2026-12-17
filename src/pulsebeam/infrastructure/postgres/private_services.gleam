@@ -71,7 +71,10 @@ fn service_decoder() -> decode.Decoder(service.Service) {
         |> result.try(fn(config) { service.with_request(config, custom) })
       {
         Ok(config) ->
-          decode.success(service.with_bearer_token_ciphertext(config, sealed))
+          decode.success(
+            service.with_bearer_token_ciphertext(config, sealed)
+            |> service.with_managed(True),
+          )
         Error(_) -> invalid_service()
       }
     Error(_) -> invalid_service()

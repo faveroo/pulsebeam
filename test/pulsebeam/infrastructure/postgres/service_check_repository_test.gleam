@@ -439,3 +439,15 @@ pub fn unavailable_credential_persists_safe_failure_test() {
     Nil
   })
 }
+
+pub fn blocked_destination_persists_safe_failure_test() {
+  with_rollback(fn(db) {
+    let config = insert_service(db, "Blocked destination")
+    let failure =
+      failure_check(config, 1_700_000_000, service_check.DestinationDenied)
+    store_check(db, failure)
+    assert service_check_repository.for_service(db, service.id(config))
+      == Ok([failure])
+    Nil
+  })
+}

@@ -6,6 +6,7 @@ import pog
 import pulsebeam/bearer_token
 import pulsebeam/infrastructure/postgres/accounts
 import pulsebeam/infrastructure/postgres/private_services
+import pulsebeam/infrastructure/postgres/service_repository
 import pulsebeam/service
 import support/postgres as test_postgres
 import youid/uuid
@@ -78,6 +79,9 @@ pub fn owner_only_access_and_private_visibility_test() {
     private_services.create_owned(db, owner, settings, allowed, [])
   let id = service.id(created)
   assert service.visibility(created) == service.Private
+  assert service.is_managed(created)
+  let assert Ok(Some(loaded)) = service_repository.find_by_id(db, id)
+  assert service.is_managed(loaded)
   assert private_services.find_owned(db, other, id) == Ok(None)
   assert private_services.list_owned(db, other) == Ok([])
   assert private_services.update_owned(db, other, id, settings, allowed, [])
@@ -101,6 +105,7 @@ pub fn owner_only_access_and_private_visibility_test() {
   let assert Ok(updated) =
     private_services.update_owned(db, owner, id, changed, allowed, allowed)
   assert service.id(updated) == id
+  assert service.is_managed(updated)
   assert service.request_config(updated) == changed.request_config
   assert private_services.find_owned(db, owner, id) == Ok(Some(updated))
   assert private_services.find_owned(db, other, id) == Ok(None)

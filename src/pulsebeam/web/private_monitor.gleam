@@ -133,6 +133,8 @@ fn reason(check: ServiceCheck) -> String {
       "Requisição inválida ou bloqueada"
     service_check.Failure(service_check.CredentialUnavailable), _ ->
       "Credencial indisponível ou bloqueada"
+    service_check.Failure(service_check.DestinationDenied), _ ->
+      "Destino bloqueado pela política de rede"
     service_check.Failure(service_check.InvalidResponse), _ ->
       "Resposta inválida"
   }

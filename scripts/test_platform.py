@@ -259,6 +259,8 @@ def main():
         admin.call("/admin/publish", 303, public_config)
         admin.call("/admin/publish", 409, public_config)
         public_id = sql(f"SELECT id FROM services WHERE name='{label}';")
+        assert sql(f"SELECT managed FROM services WHERE id='{public_id}';") == "t"
+        assert sql(f"SELECT managed FROM services WHERE id='{private_id}';") == "t"
         community = "/community/" + public_id
         details = "/api/v1/services/" + public_id
         assert target not in anon.call(details, 200)
