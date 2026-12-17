@@ -1,3 +1,4 @@
+import gleam/option.{Some}
 import pulsebeam/monitoring/reconciler
 import pulsebeam/service
 
@@ -28,4 +29,12 @@ pub fn changed_body_validation_mode_requires_runtime_replacement_test() {
       service.RequestConfig("GET", "", "", "{}", "json_fields"),
     )
   assert !reconciler.same_check_config(literal, structural)
+}
+
+pub fn changed_bearer_ciphertext_restarts_runtime_test() {
+  let assert Ok(initial) =
+    service.new("Example", "https://example.com", 200, 60, service.Private)
+  let configured =
+    service.with_bearer_token_ciphertext(initial, Some("v1:fixture"))
+  assert !reconciler.same_check_config(initial, configured)
 }

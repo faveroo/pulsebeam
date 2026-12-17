@@ -115,6 +115,10 @@ fn reason(check: ServiceCheck) -> String {
     service_check.HttpBodyUnavailable(_), _ ->
       "Corpo da resposta indisponível para validação"
     service_check.HttpResponse(_), service_check.Up -> "Resposta validada"
+    service_check.HttpResponse(401), service_check.Down ->
+      "Autenticação exigida ou recusada (HTTP 401)"
+    service_check.HttpResponse(403), service_check.Down ->
+      "Acesso proibido (HTTP 403)"
     service_check.HttpResponse(_), service_check.Down ->
       "Código HTTP diferente do esperado"
     service_check.Failure(service_check.Timeout), _ -> "Tempo limite excedido"
@@ -122,6 +126,8 @@ fn reason(check: ServiceCheck) -> String {
       "Falha de conexão"
     service_check.Failure(service_check.InvalidRequest), _ ->
       "Requisição inválida ou bloqueada"
+    service_check.Failure(service_check.CredentialUnavailable), _ ->
+      "Credencial indisponível ou bloqueada"
     service_check.Failure(service_check.InvalidResponse), _ ->
       "Resposta inválida"
   }
@@ -351,6 +357,10 @@ pub fn detail(db: pog.Connection, config: Service, at: Timestamp) -> String {
     "json_fields", _ -> "Validação atual: código HTTP e campos JSON."
     _, "" -> "Validação atual: código HTTP."
     _, _ -> "Validação atual: código HTTP e trecho literal."
+  }
+  <> case service.has_bearer_token(config) {
+    True -> " Autenticação Bearer configurada."
+    False -> ""
   }
   <> "</p></section><section class='card'><h2>Desempenho nas últimas 24h</h2>"
   <> report

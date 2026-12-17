@@ -104,3 +104,5 @@ An explicit `true` enables Status even with no published services yet.
 The CI exercises public and private HTTP boundaries with PostgreSQL and
 runs the self-host stack against a fresh short-lived volume, including a
 real monitor probe against the application's own health check.
+
+For private HTTPS monitors requiring authentication, configure the optional encryption key as described in [Bearer tokens](bearer-tokens.md).

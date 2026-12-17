@@ -58,6 +58,8 @@ animations respect reduced-motion settings.
 
 ![JSON field validation form](docs/screenshots/json-response-validation.png)
 
+![Authenticated request with masked Bearer Token](docs/screenshots/authenticated-json-monitor.png)
+
 ![HTTP 200 responses with distinct JSON failure diagnoses](docs/screenshots/json-diagnostics.png)
 
 </details>
@@ -90,6 +92,7 @@ Both experiences use the same monitoring history; private services only appear i
   recent checks, including a timestamped history.
 - Configure GET, HEAD or POST, an optional POST payload and Content-Type,
   expected HTTP status and an optional literal or structural JSON response assertion.
+- Private monitors can authenticate to approved HTTPS endpoints using an encrypted, write-only [Bearer Token](docs/bearer-tokens.md).
 - POST monitors repeat automatically and require explicit authorization.
   See [Custom HTTP monitors](docs/http-monitors.md) for limits and safe setup.
 

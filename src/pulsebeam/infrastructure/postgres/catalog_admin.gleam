@@ -15,6 +15,10 @@ pub fn publish(
   actor: String,
   config: Service,
 ) -> Result(Nil, Error) {
+  use _ <- result.try(case service.has_bearer_token(config) {
+    True -> Error(DeniedOrMissing)
+    False -> Ok(Nil)
+  })
   let url = service.url(config)
   let transaction =
     pog.transaction(database, fn(conn) {

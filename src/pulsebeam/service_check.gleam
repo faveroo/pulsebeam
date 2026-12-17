@@ -7,6 +7,7 @@ pub type ServiceCheckError {
   ConnectionFailed
   InvalidRequest
   InvalidResponse
+  CredentialUnavailable
 }
 
 pub type ServiceCheckOutcome {

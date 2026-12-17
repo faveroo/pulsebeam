@@ -23,9 +23,9 @@ pub fn insert(
         expected_status,
         interval_seconds,
         enabled,
-        visibility, request_method, request_payload, request_content_type, expected_body, expected_body_mode
+        visibility, request_method, request_payload, request_content_type, expected_body, expected_body_mode, bearer_token_ciphertext
       )
-      VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+      VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
       ",
     )
     |> pog.parameter(
@@ -80,6 +80,10 @@ fn service_row_decoder() -> decode.Decoder(ServiceRow) {
   use content_type <- decode.field(9, decode.string)
   use expected_body <- decode.field(10, decode.string)
   use expected_body_mode <- decode.field(11, decode.string)
+  use bearer_token_ciphertext <- decode.field(
+    12,
+    decode.optional(decode.string),
+  )
   decode.success(ServiceRow(
     id:,
     name:,
@@ -95,6 +99,7 @@ fn service_row_decoder() -> decode.Decoder(ServiceRow) {
       expected_body,
       expected_body_mode,
     ),
+    bearer_token_ciphertext:,
   ))
 }
 
@@ -108,6 +113,7 @@ type ServiceRow {
     enabled: Bool,
     visibility: String,
     request_config: service.RequestConfig,
+    bearer_token_ciphertext: Option(String),
   )
 }
 
@@ -135,6 +141,7 @@ fn row_to_service(
     enabled,
     visibility,
     request_config,
+    bearer_token_ciphertext,
   ) = row
 
   use service_id <- result.try(
@@ -154,6 +161,9 @@ fn row_to_service(
     service_visibility,
   )
   |> result.try(fn(config) { service.with_request(config, request_config) })
+  |> result.map(fn(config) {
+    service.with_bearer_token_ciphertext(config, bearer_token_ciphertext)
+  })
   |> result.map_error(fn(_) { InvalidPersistedData })
 }
 
@@ -171,7 +181,7 @@ pub fn find_by_id(
         expected_status,
         interval_seconds,
         enabled,
-        visibility, request_method, request_payload, request_content_type, expected_body, expected_body_mode
+        visibility, request_method, request_payload, request_content_type, expected_body, expected_body_mode, bearer_token_ciphertext
       FROM services
       WHERE id = $1::uuid
       LIMIT 1
@@ -216,7 +226,7 @@ pub fn update(
         expected_status = $4,
         interval_seconds = $5,
         enabled = $6,
-        visibility = $7, request_method = $8, request_payload = $9, request_content_type = $10, expected_body = $11, expected_body_mode = $12
+        visibility = $7, request_method = $8, request_payload = $9, request_content_type = $10, expected_body = $11, expected_body_mode = $12, bearer_token_ciphertext = $13
       WHERE id = $1::uuid
       ",
     )
@@ -295,7 +305,7 @@ fn list_rows(
           expected_status,
           interval_seconds,
           enabled,
-          visibility, request_method, request_payload, request_content_type, expected_body, expected_body_mode
+          visibility, request_method, request_payload, request_content_type, expected_body, expected_body_mode, bearer_token_ciphertext
         FROM services
         ORDER BY name ASC, id ASC
       ",
@@ -321,4 +331,8 @@ fn apply_request(query: pog.Query(a), config: service.Service) -> pog.Query(a) {
   |> pog.parameter(pog.text(req.content_type))
   |> pog.parameter(pog.text(req.expected_body))
   |> pog.parameter(pog.text(req.expected_body_mode))
+  |> pog.parameter(pog.nullable(
+    pog.text,
+    service.bearer_token_ciphertext(config),
+  ))
 }
