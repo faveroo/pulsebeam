@@ -488,6 +488,7 @@ fn account_action(
           <> form_start("/my/new", session)
           <> settings_inputs("", "", 200, 60, True)
           <> request_inputs(service.default_request())
+          <> token_inputs(False)
           <> "<button type='submit'>Criar</button></form></section>",
       )
     Get, ["my", raw] ->
@@ -518,10 +519,13 @@ fn account_action(
                 )
               {
                 Ok(_) -> redirect("/my")
-                Error(_) ->
+                Error(error) ->
                   error_response(
                     400,
-                    "Serviço inválido, limite atingido ou host não autorizado.",
+                    private_service_error(
+                      error,
+                      "Serviço inválido, limite atingido ou host não autorizado.",
+                    ),
                   )
               }
             Error(_) -> error_response(400, monitor_settings_error(form))
@@ -571,15 +575,16 @@ fn account_action(
                       {
                         Ok(_) ->
                           redirect("/my/" <> service.service_id_to_string(id))
-                        Error(_) ->
+                        Error(error) ->
                           own_detail(
                             db,
                             session,
                             found,
                             config.status_enabled,
-                            Some(
+                            Some(private_service_error(
+                              error,
                               "Há uma configuração inválida ou o host não está autorizado. Os dados salvos foram mantidos.",
-                            ),
+                            )),
                           )
                       }
                   }
@@ -785,6 +790,7 @@ fn own_detail(
       service.is_enabled(config),
     )
       <> request_inputs(service.request_config(config))
+      <> token_inputs(service.has_bearer_token(config))
       <> "<div class='button-row edit-actions'><button type='submit'>Salvar alterações</button>"
       <> "<button type='button' hidden data-edit-close>Cancelar</button></div></form></div></details>"
       <> "<dialog class='service-editor' id='service-edit-dialog' aria-labelledby='service-edit-title' data-edit-dialog"
@@ -854,7 +860,7 @@ fn request_inputs(config: service.RequestConfig) -> String {
   <> "</textarea></label>"
   <> "<div id='response-validation-help'><p class='validation-help' data-literal-help>O corpo deve conter o trecho exato, incluindo espaços e maiúsculas. Deixe vazio para verificar apenas o código HTTP.</p>"
   <> "<p class='validation-help' data-json-help>Informe um objeto JSON com os campos obrigatórios, por exemplo: <code>{&quot;status&quot;:&quot;ok&quot;,&quot;database&quot;:{&quot;connected&quot;:true}}</code>. A ordem das propriedades e os espaços não importam. Campos extras em objetos são ignorados; arrays devem corresponder integralmente.</p></div>"
-  <> "<p class='muted'>Não inclua credenciais ou dados sensíveis. A validação do corpo usa respostas de até 64 KiB. HEAD verifica apenas o código HTTP. POST requer autorização do host pelo administrador.</p>"
+  <> "<p class='muted'>Não inclua credenciais no payload ou conteúdo esperado. Use a seção de autenticação. A validação do corpo usa respostas de até 64 KiB. HEAD verifica apenas o código HTTP. POST requer autorização do host pelo administrador.</p>"
   <> "<label><input type='checkbox' name='confirm_post'> Entendo que POST será repetido automaticamente e pode causar alterações. Use apenas endpoints de teste, sem efeitos indesejados.</label></fieldset>"
 }
 
@@ -876,6 +882,21 @@ fn response_mode_option(
 }
 
 fn monitor_settings_error(form: Form) -> String {
+  let token = field(form, "bearer_token")
+  case
+    token != ""
+    && {
+      !bearer_token.valid_token(token)
+      || field(form, "remove_bearer_token") == "on"
+    }
+  {
+    True ->
+      "Informe um Bearer Token válido, sem o prefixo Bearer, ou escolha remover o token salvo."
+    False -> response_settings_error(form)
+  }
+}
+
+fn response_settings_error(form: Form) -> String {
   case field(form, "expected_body_mode") {
     "json_fields" ->
       case json_fields.valid_expectation(field(form, "expected_body")) {
@@ -885,5 +906,45 @@ fn monitor_settings_error(form: Form) -> String {
       }
     _ ->
       "Verifique o código HTTP, intervalo, tipo de requisição e confirmação de POST."
+  }
+}
+
+fn token_inputs(configured: Bool) -> String {
+  "<fieldset class='credential-panel'><legend>Autenticação Bearer (opcional)</legend>"
+  <> case configured {
+    True ->
+      "<p class='muted'>Token configurado. Deixe vazio para manter; informe um novo token para substituí-lo.</p>"
+    False ->
+      "<p class='muted'>Se a API exigir autenticação, informe o token sem o prefixo Bearer.</p>"
+  }
+  <> "<label class='field'>Bearer Token<input type='password' name='bearer_token' autocomplete='new-password' spellcheck='false' maxlength='4096' aria-describedby='bearer-help'"
+  <> case bearer_token.configured() {
+    True -> ""
+    False -> " disabled"
+  }
+  <> "></label>"
+  <> case bearer_token.configured() {
+    True -> ""
+    False ->
+      "<p class='form-error'>Chave de criptografia indisponível. Solicite a configuração ao administrador.</p>"
+  }
+  <> case configured {
+    True ->
+      "<label><input type='checkbox' name='remove_bearer_token'> Remover o token salvo</label>"
+    False -> ""
+  }
+  <> "<p id='bearer-help' class='validation-help'>O token fica criptografado e não será exibido novamente. O administrador precisa habilitar a chave de criptografia. Ao alterar a URL do endpoint, remova ou substitua o token. Use apenas credenciais com o menor privilégio necessário.</p></fieldset>"
+}
+
+fn private_service_error(
+  error: private_services.Error,
+  fallback: String,
+) -> String {
+  case error {
+    private_services.TokenTargetChanged ->
+      "Para alterar a URL, remova ou substitua o token salvo."
+    private_services.TokenKeyUnavailable ->
+      "Chave de criptografia indisponível. Solicite a configuração ao administrador."
+    _ -> fallback
   }
 }
