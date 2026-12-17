@@ -1,5 +1,4 @@
 import gleam/bit_array
-import gleam/float
 import gleam/http.{Get, Post}
 import gleam/http/request.{type Request}
 import gleam/http/response.{type Response}
@@ -8,22 +7,18 @@ import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
 import gleam/string
-import gleam/time/duration
 import gleam/time/timestamp
 import gleam/uri
 import mist
 import pog
 import pulsebeam/infrastructure/postgres/accounts.{type Session}
 import pulsebeam/infrastructure/postgres/incidents_repository as incidents
-import pulsebeam/infrastructure/postgres/metrics_repository
 import pulsebeam/infrastructure/postgres/private_services.{
   type Settings, Settings,
 }
-import pulsebeam/infrastructure/postgres/service_check_repository as check_repository
 import pulsebeam/service.{type Service}
-import pulsebeam/service_check
-import pulsebeam/uptime
 import pulsebeam/web/icons
+import pulsebeam/web/private_monitor
 import pulsebeam/web/render
 
 pub type Config {
@@ -584,16 +579,6 @@ fn dashboard(
     }
   {
     Ok(services), Ok(favorites), Ok(alerts) -> {
-      let owned =
-        list.map(services, fn(found) {
-          "<li><a href='/my/"
-          <> service.service_id_to_string(service.id(found))
-          <> "'>"
-          <> render.escape(service.name(found))
-          <> icons.svg(icons.ArrowRight)
-          <> "</a></li>"
-        })
-        |> string.concat
       let follow =
         list.map(favorites, fn(fav) {
           "<li><a href='/status/"
@@ -659,13 +644,13 @@ fn dashboard(
           <> "<a class='button button-primary' href='/my/new'>"
           <> icons.svg(icons.Plus)
           <> "Adicionar serviço privado</a></div></header>"
-          <> "<div class='dashboard-grid'><section class='card'>"
+          <> "<section class='card private-monitor-panel'>"
           <> render.section_title(
           icons.Server,
           "Serviços privados",
           "Endpoints visíveis só para você.",
         )
-          <> list_or_empty(owned, "Nenhum serviço privado cadastrado.")
+          <> private_monitor.dashboard(db, services, timestamp.system_time())
           <> "</section>"
           <> case status_enabled {
           True ->
@@ -679,7 +664,6 @@ fn dashboard(
             <> "</section>"
           False -> ""
         }
-          <> "</div>"
           <> case status_enabled {
           True ->
             "<section class='card'>"
@@ -722,28 +706,6 @@ fn own_detail(
 ) -> WebResponse {
   let id = service.id(config)
   let at = timestamp.system_time()
-  let report = case
-    metrics_repository.summarize(db, id, uptime.Last24Hours, at)
-  {
-    Ok(summary) -> {
-      let latency = case summary.average_latency_ms {
-        Some(value) -> float.to_string(value) <> " ms"
-        None -> "N/A"
-      }
-      let available = case summary.uptime {
-        uptime.Available(value) -> float.to_string(value) <> "%"
-        uptime.NotAvailable -> "N/A"
-      }
-      "<p>Últimas 24h: "
-      <> int.to_string(summary.total_checks)
-      <> " verificações, disponibilidade "
-      <> available
-      <> ", latência "
-      <> latency
-      <> ".</p>"
-    }
-    Error(_) -> "<p>Métricas indisponíveis.</p>"
-  }
   let #(status, fallback_open, feedback, dialog_description) = case edit_error {
     Some(message) -> #(
       400,
@@ -765,16 +727,9 @@ fn own_detail(
       <> render.escape(service.name(config))
       <> "</h1></div><button hidden class='service-edit-trigger' data-edit-trigger type='button' aria-haspopup='dialog' aria-controls='service-edit-dialog'>"
       <> icons.svg(icons.Edit)
-      <> "Editar serviço</button></header><section class='card'>"
-      <> render.section_title(
-      icons.Activity,
-      "Monitoramento",
-      "Métricas e histórico das últimas 24 horas",
-    )
-      <> report
-      <> "<div class='table-wrap' tabindex='0' role='region' aria-label='Histórico privado'>"
-      <> private_history(db, id, at)
-      <> "</div></section><details class='card form-panel edit-fallback' data-edit-fallback"
+      <> "Editar serviço</button></header>"
+      <> private_monitor.detail(db, config, at)
+      <> "<details class='card form-panel edit-fallback' data-edit-fallback"
       <> fallback_open
       <> "><summary class='button'>Editar serviço</summary><div data-edit-content>"
       <> "<p class='muted'>As alterações valem nas próximas verificações.</p>"
@@ -793,54 +748,4 @@ fn own_detail(
       <> dialog_description
       <> "><h2 id='service-edit-title'>Editar serviço</h2></dialog>",
   )
-}
-
-fn private_history(db, id, at) -> String {
-  case
-    check_repository.between_limited(
-      db,
-      id,
-      timestamp.subtract(at, duration.hours(24)),
-      at,
-      Some(30),
-    )
-  {
-    Ok([]) -> "<p>Sem verificações nas últimas 24 horas.</p>"
-    Ok(rows) -> {
-      let cells =
-        list.map(rows, fn(row) {
-          let http = case row.outcome {
-            service_check.HttpResponse(code) -> int.to_string(code)
-            service_check.Failure(_) -> "sem resposta HTTP"
-          }
-          "<tr><td>"
-          <> render.escape(timestamp.to_http_date(row.checked_at))
-          <> "</td><td>"
-          <> state_label(row.status)
-          <> "</td><td>"
-          <> http
-          <> "</td></tr>"
-        })
-        |> string.concat
-      let summary = case rows {
-        [row, ..] ->
-          "<p>Estado na última verificação: "
-          <> state_label(row.status)
-          <> "</p>"
-        [] -> ""
-      }
-      summary
-      <> "<table><caption>Últimas verificações (até 30)</caption><thead><tr><th scope='col'>Horário UTC</th><th scope='col'>Estado</th><th scope='col'>HTTP</th></tr></thead><tbody>"
-      <> cells
-      <> "</tbody></table>"
-    }
-    Error(_) -> "<p>Histórico indisponível.</p>"
-  }
-}
-
-fn state_label(status: service_check.CheckStatus) -> String {
-  case status {
-    service_check.Up -> "UP"
-    service_check.Down -> "DOWN"
-  }
 }
