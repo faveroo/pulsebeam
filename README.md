@@ -59,6 +59,8 @@ Status badges pair inline SVG icons with text. Pulsebeam uses one dark operator 
 
 ![HTTP 200 responses with distinct JSON failure diagnoses](docs/screenshots/json-diagnostics.png)
 
+![Monitor validation error preserving safe form fields](docs/screenshots/monitor-validation.png)
+
 </details>
 
 The private dashboard prioritizes failures, stale observations, and missing data. An enabled monitor is marked stale when the latest observation is older than two configured intervals plus 60 seconds; stale results do not imply a new outage.
@@ -94,6 +96,10 @@ Both experiences use the same monitoring history; private services only appear i
 - Private monitors can authenticate to approved HTTPS endpoints using an encrypted, write-only [Bearer Token](docs/bearer-tokens.md).
 - POST monitors repeat automatically and require explicit authorization.
   See [Custom HTTP monitors](docs/http-monitors.md) for limits and safe setup.
+- Managed requests revalidate approved HTTPS destinations at every check,
+  disable redirects and bound network response sizes and deadlines.
+- Each installation admits up to 64 active monitors and 100 favorites per
+  account; optional bounded history retention is disabled by default.
 
 ### Monitoring core (v0.1 — completed)
 
@@ -138,7 +144,7 @@ On `gleam run`, enabled services are reloaded from PostgreSQL and old history st
 
 ## What's next
 
-The v1.0 platform brings together the public catalog, private monitoring, in-app alerts and moderation. This release runs **one monitor instance per database**; it has no leader election, durable queue for interrupted checks or application-wide graceful shutdown. Only trusted operators should register URLs: checks originate from the monitor's network, including access to reachable internal endpoints.
+The v1.0 platform brings together the public catalog, private monitoring, in-app alerts and moderation. This release runs **one monitor instance per database**; it has no leader election, durable queue for interrupted checks or application-wide graceful shutdown. Managed monitors require an approved HTTPS destination. Existing installations must review approved hosts and trusted operator records before upgrading; see [managed egress and upgrade](docs/managed-egress.md). Restrict monitor network access and follow the [deployment security guide](docs/deployment-security.md).
 
 Use the web UI for the public catalog, owner-only dashboards, favorites, in-app alerts, comments, and failure reports.
 
@@ -332,6 +338,8 @@ See the [Product Backlog](docs/backlog.md) for the detailed scope and acceptance
 ## Documentation
 
 - [Self-hosting](docs/self-hosting.md): run web, monitor, and PostgreSQL together.
+- [Managed egress and upgrade](docs/managed-egress.md): destination policy and existing monitor review.
+- [Deployment security](docs/deployment-security.md): isolation, ingress and egress guardrails.
 - [Public Web and API](docs/web.md): browse a read-only public catalog and history.
 - [Health Score](docs/health-score.md): monthly score, coverage and CSV history.
 - [Metrics CLI](docs/metrics.md): availability and average latency for 24h, 7d, and 30d.
