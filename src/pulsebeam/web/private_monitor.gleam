@@ -344,9 +344,13 @@ pub fn detail(db: pog.Connection, config: Service, at: Timestamp) -> String {
   <> "</dl><p class='monitor-endpoint'><span>Endpoint</span><code>"
   <> render.escape(service.url(config))
   <> "</code></p><p class='muted'>"
-  <> case service.request_config(config).expected_body {
-    "" -> "Validação do código HTTP."
-    _ -> "Validação do código HTTP e do conteúdo esperado."
+  <> case
+    service.request_config(config).expected_body_mode,
+    service.request_config(config).expected_body
+  {
+    "json_fields", _ -> "Validação atual: código HTTP e campos JSON."
+    _, "" -> "Validação atual: código HTTP."
+    _, _ -> "Validação atual: código HTTP e trecho literal."
   }
   <> "</p></section><section class='card'><h2>Desempenho nas últimas 24h</h2>"
   <> report

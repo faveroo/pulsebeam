@@ -208,4 +208,7 @@ fieldset input[type=checkbox]{margin-top:.2rem;flex-shrink:0}
 .monitor-count.quiet strong{color:var(--muted)}
 .monitor-count.quiet .status{background:var(--neutral-bg);color:var(--muted)}
 .service-editor fieldset textarea{min-height:4.5rem}
+[data-literal-help][hidden],[data-json-help][hidden]{display:none}
+.validation-help{border-inline-start:3px solid var(--line);padding:.35rem .65rem;margin:.15rem 0 .85rem;font-size:.85rem;line-height:1.5;color:var(--muted)}
+.validation-help code{overflow-wrap:anywhere;color:var(--ink)}
 "
