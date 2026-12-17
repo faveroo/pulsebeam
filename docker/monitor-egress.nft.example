@@ -1,0 +1,26 @@
+# Install only after replacing bridge names and destinations, checking the
+# candidate configuration and reviewing existing firewall rules. No flush.
+# Discover the two Docker bridge interfaces for THIS stack as described in
+# docs/deployment-security.md. This sample defaults to denying all external
+# traffic from the outbound bridge. Explicitly allow vetted destination CIDRs.
+table inet pulsebeam_egress {
+    set approved_v4 {
+        type ipv4_addr
+        flags interval
+    }
+    set approved_v6 {
+        type ipv6_addr
+        flags interval
+    }
+    chain forwards {
+        type filter hook forward priority -5; policy accept;
+        iifname "REPLACE_OUTBOUND_BRIDGE" tcp dport 443 ip daddr @approved_v4 accept
+        iifname "REPLACE_OUTBOUND_BRIDGE" tcp dport 443 ip6 daddr @approved_v6 accept
+        iifname "REPLACE_OUTBOUND_BRIDGE" drop
+    }
+    chain host_input {
+        type filter hook input priority -5; policy accept;
+        iifname "REPLACE_OUTBOUND_BRIDGE" drop
+        iifname "REPLACE_DATABASE_BRIDGE" drop
+    }
+}

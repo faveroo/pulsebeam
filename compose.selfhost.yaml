@@ -41,9 +41,21 @@ services:
     init: true
     restart: unless-stopped
     command: ["monitor"]
+    read_only: true
+    tmpfs:
+      - /tmp:size=32m,noexec,nosuid,nodev
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: "${PULSEBEAM_MONITOR_MEMORY_LIMIT:-512m}"
+    memswap_limit: "${PULSEBEAM_MONITOR_MEMORY_LIMIT:-512m}"
+    pids_limit: ${PULSEBEAM_MONITOR_PIDS_LIMIT:-256}
     environment:
+      ERL_FLAGS: "${PULSEBEAM_MONITOR_ERL_FLAGS:-+S 4:4 +SDcpu 2 +SDio 4}"
       PULSEBEAM_MANAGED_HOSTS: "${PULSEBEAM_MANAGED_HOSTS:-}"
+      PULSEBEAM_MANAGED_PRIVATE_CIDRS: "${PULSEBEAM_MANAGED_PRIVATE_CIDRS:-}"
       PULSEBEAM_POST_HOSTS: "${PULSEBEAM_POST_HOSTS:-}"
+      PULSEBEAM_HISTORY_RETENTION_DAYS: "${PULSEBEAM_HISTORY_RETENTION_DAYS:-0}"
       PULSEBEAM_TOKEN_KEY: "${PULSEBEAM_TOKEN_KEY:-}"
       PULSEBEAM_DATABASE_URL: "postgres://pulsebeam_monitor:${PULSEBEAM_MONITOR_PASSWORD:?Set monitor role password}@postgres:5432/pulsebeam?sslmode=disable"
     depends_on:
@@ -58,7 +70,17 @@ services:
     init: true
     restart: unless-stopped
     command: ["web"]
+    read_only: true
+    tmpfs:
+      - /tmp:size=32m,noexec,nosuid,nodev
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: "${PULSEBEAM_WEB_MEMORY_LIMIT:-512m}"
+    memswap_limit: "${PULSEBEAM_WEB_MEMORY_LIMIT:-512m}"
+    pids_limit: ${PULSEBEAM_WEB_PIDS_LIMIT:-256}
     environment:
+      ERL_FLAGS: "${PULSEBEAM_WEB_ERL_FLAGS:-+S 4:4 +SDcpu 2 +SDio 4}"
       PULSEBEAM_WEB_BIND: 0.0.0.0
       PULSEBEAM_WEB_PORT: 8080
       PULSEBEAM_WEB_ORIGIN: "${PULSEBEAM_WEB_ORIGIN:-http://127.0.0.1:8080}"
