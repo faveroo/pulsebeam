@@ -22,7 +22,7 @@ fn fake_clock() -> ports.Clock {
 pub fn matching_service_executes_check_test() {
   let monitored_service = monitored_service_fn()
 
-  let transport = ports.HttpTransport(get: fn(_) { Ok(200) })
+  let transport = ports.stub(fn(_) { Ok(200) })
 
   let result =
     dispatcher.run(
@@ -43,8 +43,7 @@ pub fn different_service_is_ignored_test() {
   let monitored_service = monitored_service_fn()
   let another_service = monitored_service_fn()
 
-  let transport =
-    ports.HttpTransport(get: fn(_) { panic as "HTTP should not be called" })
+  let transport = ports.stub(fn(_) { panic as "HTTP should not be called" })
 
   let result =
     dispatcher.run(

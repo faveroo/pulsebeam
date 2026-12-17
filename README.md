@@ -47,7 +47,18 @@ animations respect reduced-motion settings.
 
 ### My PulseBeam
 
-![Signed-in PulseBeam dashboard in dark mode with Status disabled and one private service](docs/screenshots/my-pulsebeam.png)
+![Signed-in PulseBeam dashboard in dark mode, with service failures and stale observations prioritized](docs/screenshots/my-pulsebeam.png)
+
+![Private service detail with HTTP diagnostics, 24-hour metrics and recent checks](docs/screenshots/private-monitor-detail.png)
+
+<details>
+<summary>Configure a custom HTTP request</summary>
+
+![Private HTTP request editor with POST, payload and response assertion](docs/screenshots/private-request-editor.png)
+
+</details>
+
+The private dashboard prioritizes failures, stale observations, and missing data. An enabled monitor is marked stale when the latest observation is older than two configured intervals plus 60 seconds; stale results do not imply a new outage.
 
 <details>
 <summary>See the mobile layout</summary>
@@ -66,6 +77,17 @@ PulseBeam is designed around one shared Monitoring Engine and two experiences:
 Both experiences use the same monitoring history; private services only appear in their owners’ accounts. See the [Product Vision](docs/vision.md) and [Requirements](docs/requirements.md).
 
 ## What is implemented
+
+### Private HTTP monitors and operational dashboard
+
+- Problems and stale observations appear first, with the latest HTTP result,
+  latency, check time and a specific diagnostic.
+- Private service details show 24-hour uptime, mean latency and a trend of
+  recent checks, including a timestamped history.
+- Configure GET, HEAD or POST, an optional POST payload and Content-Type,
+  expected HTTP status and an optional literal response-content assertion.
+- POST monitors repeat automatically and require explicit authorization.
+  See [Custom HTTP monitors](docs/http-monitors.md) for limits and safe setup.
 
 ### Monitoring core (v0.1 — completed)
 

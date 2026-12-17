@@ -86,6 +86,8 @@ pub fn status_badge(state: String) -> String {
   let #(style, label, icon) = case state {
     "up" | "UP" -> #("status-up", "Up", icons.ArrowUp)
     "down" | "DOWN" -> #("status-down", "Down", icons.ArrowDown)
+    "stale" -> #("status-stale", "Desatualizado", icons.Clock)
+    "unavailable" -> #("status-stale", "Erro de dados", icons.Alert)
     "paused" -> #("status-paused", "Paused", icons.Pause)
     _ -> #("status-no-data", "No data", icons.CircleMinus)
   }

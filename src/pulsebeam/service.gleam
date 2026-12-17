@@ -7,6 +7,7 @@ pub type Visibility {
 }
 
 pub type ServiceError {
+  InvalidRequestConfig
   InvalidName
   InvalidUrl
   InvalidExpectedStatus
@@ -15,6 +16,51 @@ pub type ServiceError {
 
 pub type ServiceIdError {
   InvalidServiceId
+}
+
+pub type RequestConfig {
+  RequestConfig(
+    method: String,
+    payload: String,
+    content_type: String,
+    expected_body: String,
+  )
+}
+
+pub fn default_request() -> RequestConfig {
+  RequestConfig("GET", "", "", "")
+}
+
+pub fn valid_request(config: RequestConfig) -> Bool {
+  let RequestConfig(method, payload, content_type, expected_body) = config
+  { method == "GET" || method == "HEAD" || method == "POST" }
+  && { method == "POST" || { payload == "" && content_type == "" } }
+  && { method != "HEAD" || expected_body == "" }
+  && string.byte_size(payload) <= 8192
+  && string.byte_size(expected_body) <= 1024
+  && {
+    content_type == ""
+    || content_type == "application/json"
+    || content_type == "text/plain"
+    || content_type == "application/xml"
+    || content_type == "application/x-www-form-urlencoded"
+  }
+  && !string.contains(payload, "\u{0000}")
+  && !string.contains(expected_body, "\u{0000}")
+}
+
+pub fn with_request(
+  config: Service,
+  http: RequestConfig,
+) -> Result(Service, ServiceError) {
+  case valid_request(http) {
+    True -> Ok(Service(..config, request_config: http))
+    False -> Error(InvalidRequestConfig)
+  }
+}
+
+pub fn request_config(config: Service) -> RequestConfig {
+  config.request_config
 }
 
 pub opaque type Service {
@@ -26,6 +72,7 @@ pub opaque type Service {
     interval_seconds: Int,
     enabled: Bool,
     visibility: Visibility,
+    request_config: RequestConfig,
   )
 }
 
@@ -65,6 +112,7 @@ pub fn new(
         interval_seconds,
         True,
         visibility,
+        default_request(),
       ))
   }
 }
@@ -101,6 +149,7 @@ pub fn reconstitute(
         interval_seconds: interval_seconds,
         enabled: enabled,
         visibility: visibility,
+        request_config: default_request(),
       ))
   }
 }

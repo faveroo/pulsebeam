@@ -376,3 +376,20 @@ pub fn latest_between_returns_only_the_latest_in_window_test() {
       == Ok(None)
   })
 }
+
+pub fn content_mismatch_round_trip_test() {
+  with_rollback(fn(db) {
+    let config = insert_service(db, "Content mismatch")
+    let check =
+      service_check.from_http_result(
+        config,
+        timestamp.from_unix_seconds(1_700_000_000),
+        Ok(#(200, False)),
+        Some(42),
+      )
+    store_check(db, check)
+    assert service_check_repository.for_service(db, service.id(config))
+      == Ok([check])
+    Nil
+  })
+}

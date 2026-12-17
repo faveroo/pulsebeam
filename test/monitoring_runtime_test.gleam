@@ -12,7 +12,7 @@ pub fn runtime_connects_all_components_test() {
   let assert Ok(monitored_service) =
     service.new("Runtime Test", "https://example.com", 200, 60, service.Private)
 
-  let transport = ports.HttpTransport(get: fn(_) { Ok(200) })
+  let transport = ports.stub(fn(_) { Ok(200) })
 
   let clock =
     ports.Clock(
@@ -56,7 +56,7 @@ pub fn runtime_finishes_pending_check_before_stopping_test() {
       service.Private,
     )
 
-  let transport = ports.HttpTransport(get: fn(_) { Ok(200) })
+  let transport = ports.stub(fn(_) { Ok(200) })
 
   let clock =
     ports.Clock(
@@ -101,7 +101,7 @@ pub fn runtime_schedules_again_after_storage_failure_test() {
       service.Private,
     )
 
-  let transport = ports.HttpTransport(get: fn(_) { Ok(200) })
+  let transport = ports.stub(fn(_) { Ok(200) })
 
   let clock =
     ports.Clock(
@@ -147,7 +147,7 @@ pub fn runtime_does_not_accumulate_checks_during_slow_storage_test() {
 
   // Registra cada requisição HTTP executada.
   let transport =
-    ports.HttpTransport(get: fn(_) {
+    ports.stub(fn(_) {
       process.send(http_calls, Nil)
       Ok(200)
     })
@@ -217,7 +217,7 @@ pub fn runtime_does_not_start_disabled_service_test() {
 
   assert service.is_enabled(disabled_service) == False
 
-  let transport = ports.HttpTransport(get: fn(_) { Ok(200) })
+  let transport = ports.stub(fn(_) { Ok(200) })
 
   let clock =
     ports.Clock(
@@ -251,7 +251,7 @@ pub fn slow_service_does_not_block_another_service_test() {
       service.Private,
     )
 
-  let transport = ports.HttpTransport(get: fn(_) { Ok(200) })
+  let transport = ports.stub(fn(_) { Ok(200) })
 
   let clock =
     ports.Clock(
@@ -315,7 +315,7 @@ pub fn runtime_stop_waits_for_http_and_storage_to_finish_test() {
   let stopped = process.new_subject()
 
   let transport =
-    ports.HttpTransport(get: fn(_) {
+    ports.stub(fn(_) {
       let release = process.new_subject()
       process.send(http_started, release)
 
@@ -369,7 +369,7 @@ pub fn runtime_process_ids_can_be_monitored_test() {
   let assert Ok(monitored_service) =
     service.new("Monitor Test", "https://example.com", 200, 60, service.Private)
 
-  let transport = ports.HttpTransport(get: fn(_) { Ok(200) })
+  let transport = ports.stub(fn(_) { Ok(200) })
   let clock =
     ports.Clock(
       now: fn() { timestamp.from_unix_seconds(1_700_000_000) },

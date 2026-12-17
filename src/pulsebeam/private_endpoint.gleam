@@ -1,5 +1,7 @@
+import envoy
 import gleam/list
 import gleam/option.{None, Some}
+import gleam/result
 import gleam/string
 import gleam/uri
 
@@ -62,4 +64,20 @@ fn valid_label(label: String) -> Bool {
   && list.all(string.to_graphemes(label), fn(c) {
     string.contains("abcdefghijklmnopqrstuvwxyz0123456789-", c)
   })
+}
+
+/// Parse a comma-separated exact hostname list from the process environment.
+pub fn configured_hosts(variable: String) -> List(String) {
+  string.split(result.unwrap(envoy.get(variable), ""), ",")
+  |> list.map(string.trim)
+  |> list.filter(fn(host) { host != "" })
+}
+
+/// Recurring POST needs a distinct explicit operator opt-in.
+pub fn post_allowed(
+  url: String,
+  managed: List(String),
+  post_hosts: List(String),
+) -> Bool {
+  allowed(url, managed) && allowed(url, post_hosts)
 }

@@ -130,6 +130,20 @@ def main():
         assert config["url"] in invalid_host
         alice.call(private, 303, {**config, "csrf": acsrf, "interval": "90"}, location=private)
         assert "name='interval' value='90'" in alice.call(private, 200)
+        custom = {**config, "csrf": acsrf, "interval": "90", "enabled": "",
+                  "request_method": "POST", "request_payload": '{"fixture":"<script>"}',
+                  "request_content_type": "application/json", "expected_body": "fixture-ok"}
+        alice.call(private, 400, custom)
+        alice.call(private, 303, {**custom, "confirm_post": "on"}, location=private)
+        editor = alice.call(private, 200)
+        assert "fixture-ok" in editor and "&lt;script&gt;" in editor
+        assert "<script>\"}" not in editor
+        assert "POST" == sql(f"SELECT request_method FROM services WHERE id='{private_id}';")
+        assert "fixture-ok" not in bob.call("/my", 200)
+        alice.call(private, 303, {**custom, "request_payload": "é" * 4000, "confirm_post": "on"}, location=private)
+        assert "8000" == sql(f"SELECT octet_length(request_payload) FROM services WHERE id='{private_id}';")
+        alice.call(private, 400, {**custom, "request_method": "HEAD", "confirm_post": "on"})
+
         bob.call(private, 404)
         bob.call(private, 404, {**config, "csrf": bcsrf})
         anon.call("/api/v1/services/" + private_id, 404)
@@ -201,7 +215,7 @@ def main():
         """)
 
     @contextmanager
-    def app(status="", social="false", invite_only=False, registration=True):
+    def app(status="", social="false", invite_only=False, registration=True, post=False):
         nonlocal origin
         origin = hosted_origin if invite_only else local_origin
         with tempfile.TemporaryFile(mode="w+") as log:
@@ -212,7 +226,8 @@ def main():
                      "PULSEBEAM_WEB_DATABASE_URL": WEB_DB,
                      "PULSEBEAM_REGISTRATION_OPEN": str(registration).lower(),
                      "PULSEBEAM_INVITE_ONLY": str(invite_only).lower(), "PULSEBEAM_MANAGED_HOSTS": host,
-                     "PULSEBEAM_STATUS_ENABLED": status, "PULSEBEAM_STATUS_SOCIAL_ENABLED": social},
+                     "PULSEBEAM_STATUS_ENABLED": status, "PULSEBEAM_STATUS_SOCIAL_ENABLED": social,
+                     "PULSEBEAM_POST_HOSTS": host if post else ""},
                 stdout=log, stderr=log, start_new_session=True,
             )
             try:
@@ -278,8 +293,11 @@ def main():
         config = dict(name="Private " + prefix, url="https://unapproved.example.invalid/",
                       status="200", interval="60", enabled="on", csrf=token)
         anon.call("/my/new", 400, config)
+        post = {**config, "url": target, "request_method": "POST", "confirm_post": "on", "request_payload": "{}"}
+        anon.call("/my/new", 400, post)
         anon.call("/my/new", 303, {**config, "url": target})
         private_id = sql(f"SELECT id FROM services WHERE name='Private {prefix}'")
+        anon.call(f"/my/{private_id}", 400, post)
         Client().call(f"/status/{private_id}", 404)
         Client().call(f"/api/v1/services/{private_id}", 404)
         anon.call("/admin", 403)
@@ -348,7 +366,7 @@ def main():
                 Client().call(path, 404)
 
         clean()
-        with app(status="true", social="true"):
+        with app(status="true", social="true", post=True):
             exercise()
         print("Platform HTTP smoke: private default, hosted invites, Status opt-in, legacy links, explicit override, social opt-in, authentication, ownership, incidents and moderation passed.")
     finally:

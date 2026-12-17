@@ -60,4 +60,5 @@ hostnames. Accounts retain the existing per-user limit of 25 private
 monitors and a minimum 30-second interval. Apply outbound firewall controls
 for the monitor (deny infrastructure and other unintended destinations);
 a hostname allowlist does not enforce allowed IPs after DNS resolution.
+Recurring POST additionally requires the exact hostname in PULSEBEAM_POST_HOSTS, which defaults to empty. Allow only dedicated test endpoints and apply the Compose changes to restart both services. See [custom HTTP monitors](http-monitors.md).
 Do not use this setup as an open service for monitoring arbitrary URLs.

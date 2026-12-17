@@ -2,14 +2,13 @@ import envoy
 import gleam/erlang/process
 import gleam/int
 import gleam/io
-import gleam/list
 import gleam/option.{None, Some}
 import gleam/result
-import gleam/string
 import gleam/uri
 import pulsebeam/cli_args
 import pulsebeam/infrastructure/postgres/accounts
 import pulsebeam/infrastructure/postgres/connection
+import pulsebeam/private_endpoint
 import pulsebeam/web
 import pulsebeam/web/account_routes.{type Config, Config}
 import pulsebeam/web/community_routes
@@ -41,9 +40,8 @@ fn settings(origin, secure) -> Config {
     envoy.get("PULSEBEAM_STATUS_SOCIAL_ENABLED") == Ok("true"),
     !invite_only() && envoy.get("PULSEBEAM_REGISTRATION_OPEN") == Ok("true"),
     invite_only(),
-    string.split(result.unwrap(envoy.get("PULSEBEAM_MANAGED_HOSTS"), ""), ",")
-      |> list.map(string.trim)
-      |> list.filter(fn(host) { host != "" }),
+    private_endpoint.configured_hosts("PULSEBEAM_MANAGED_HOSTS"),
+    private_endpoint.configured_hosts("PULSEBEAM_POST_HOSTS"),
   )
 }
 

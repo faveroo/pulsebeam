@@ -1,7 +1,7 @@
 // The inline bootstrap runs before paint. Only this exact script is allowed by
 // the Content Security Policy; the HTTP smoke test checks the hash stays in sync.
 pub const csp_directive =
-  "; script-src 'sha256-6ou0hG5epqq5MmWJ9ZNvRCtURPk3O7Mh9CBuqZjaulQ='"
+  "; script-src 'sha256-Rs5h64LjQSL/U4w5P2Y6vbdfg0FceRAVRwZoyZ5PRyo='"
 
 pub const head_script =
   "<script>(() => {
@@ -15,6 +15,7 @@ pub const head_script =
   document.addEventListener('DOMContentLoaded', () => {
     setupTheme();
     setupEditor();
+    setupRequestForms();
   });
   function setupTheme() {
     const control = document.querySelector('#theme-control');
@@ -26,6 +27,28 @@ pub const head_script =
         if (control.value === 'system') localStorage.removeItem(key);
         else localStorage.setItem(key, control.value);
       } catch {}
+    });
+  }
+  function setupRequestForms() {
+    document.querySelectorAll('select[name=request_method]').forEach(method => {
+      const form = method.form;
+      const payload = form.elements.request_payload;
+      const contentType = form.elements.request_content_type;
+      const confirmPost = form.elements.confirm_post;
+      const expected = form.elements.expected_body;
+      function enable(field, enabled) {
+        field.disabled = !enabled;
+        field.closest('label').hidden = !enabled;
+      }
+      function update() {
+        const post = method.value === 'POST';
+        [payload, contentType, confirmPost].forEach(field => enable(field, post));
+        confirmPost.required = post;
+        enable(expected, method.value !== 'HEAD');
+      }
+      method.addEventListener('change', update);
+      form.addEventListener('reset', () => requestAnimationFrame(update));
+      update();
     });
   }
   function setupEditor() {

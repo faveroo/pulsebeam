@@ -37,6 +37,7 @@ by default. The web and monitor use different non-admin database roles.
    New accounts never get admin permissions from the website.
 4. Set `PULSEBEAM_MANAGED_HOSTS` to the exact HTTPS hostnames your operator
    permits people to monitor. Empty means the browser cannot add endpoints.
+   Optionally set PULSEBEAM_POST_HOSTS to the exact subset approved for recurring POST; empty denies POST, including previously saved POST monitors after restart. See [custom HTTP monitors](http-monitors.md).
    Apply env changes with the same Compose command. Add private services in
    `/my`; a private-only install does not need an administrator account.
 

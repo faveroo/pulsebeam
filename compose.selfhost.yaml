@@ -42,6 +42,8 @@ services:
     restart: unless-stopped
     command: ["monitor"]
     environment:
+      PULSEBEAM_MANAGED_HOSTS: "${PULSEBEAM_MANAGED_HOSTS:-}"
+      PULSEBEAM_POST_HOSTS: "${PULSEBEAM_POST_HOSTS:-}"
       PULSEBEAM_DATABASE_URL: "postgres://pulsebeam_monitor:${PULSEBEAM_MONITOR_PASSWORD:?Set monitor role password}@postgres:5432/pulsebeam?sslmode=disable"
     depends_on:
       migrate:
@@ -64,6 +66,7 @@ services:
       PULSEBEAM_STATUS_SOCIAL_ENABLED: "${PULSEBEAM_STATUS_SOCIAL_ENABLED:-false}"
       PULSEBEAM_REGISTRATION_OPEN: "${PULSEBEAM_REGISTRATION_OPEN:-false}"
       PULSEBEAM_MANAGED_HOSTS: "${PULSEBEAM_MANAGED_HOSTS:-}"
+      PULSEBEAM_POST_HOSTS: "${PULSEBEAM_POST_HOSTS:-}"
     ports:
       - "127.0.0.1:${PULSEBEAM_PORT:-8080}:8080"
     depends_on:

@@ -36,5 +36,6 @@ pub fn desired(
 pub fn same_check_config(a: service.Service, b: service.Service) -> Bool {
   service.url(a) == service.url(b)
   && service.expected_status(a) == service.expected_status(b)
+  && service.request_config(a) == service.request_config(b)
   && service.interval_seconds(a) == service.interval_seconds(b)
 }
