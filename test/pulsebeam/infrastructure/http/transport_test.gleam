@@ -1,7 +1,9 @@
 import gleam/int
 import gleam/option
 import gleam/time/timestamp
+import pulsebeam/infrastructure/clock/system
 import pulsebeam/infrastructure/http/transport
+import pulsebeam/monitoring/checker
 import pulsebeam/monitoring/live
 import pulsebeam/service
 import pulsebeam/service_check
@@ -112,7 +114,11 @@ fn custom_check(
       config,
       service.RequestConfig(method, payload, content_type, expected),
     )
-  live.run(config)
+  checker.run(
+    config,
+    transport.new_with_post_policy(fn(url) { url == service.url(config) }),
+    system.new(),
+  )
 }
 
 pub fn post_sends_payload_and_content_type_test() {
@@ -139,4 +145,17 @@ pub fn head_without_body_test() {
   let check = custom_check("HEAD", "", "", "", "")
   assert check.status == service_check.Up
   assert check.outcome == service_check.HttpResponse(200)
+}
+
+pub fn production_transport_denies_loopback_post_even_with_config_test() {
+  let assert Ok(config) =
+    service.new("Blocked post", "http://127.0.0.1:1/", 200, 60, service.Private)
+  let assert Ok(config) =
+    service.with_request(
+      config,
+      service.RequestConfig("POST", "{}", "application/json", ""),
+    )
+  let check = live.run(config)
+  assert check.status == service_check.Down
+  assert check.outcome == service_check.Failure(service_check.InvalidRequest)
 }

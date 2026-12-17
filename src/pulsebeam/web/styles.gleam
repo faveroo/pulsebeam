@@ -125,7 +125,7 @@ form{margin:0}
 .service-edit-trigger[hidden],.edit-fallback[hidden],[data-edit-close][hidden]{display:none}
 .edit-fallback>div{margin-top:.8rem}
 .edit-actions{margin-top:1rem}
-.service-editor{width:min(36rem,calc(100% - 2rem));max-height:calc(100% - 2rem);overflow:auto;overscroll-behavior:contain;margin:auto;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:var(--radius);padding:clamp(1rem,4vw,1.65rem);box-shadow:0 15px 60px #0005}
+.service-editor{width:min(42rem,calc(100% - 2rem));max-height:calc(100% - 2rem);overflow:auto;overscroll-behavior:contain;margin:auto;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:var(--radius);padding:clamp(1rem,4vw,1.65rem);box-shadow:0 15px 60px #0005}
 .service-editor[open]{animation:arrive .18s ease-out both}
 .service-editor::backdrop{background:#08131bb3}
 .service-editor button[type=submit]{background:var(--primary);border-color:var(--primary);color:var(--primary-ink)}
@@ -181,7 +181,7 @@ input[type=checkbox]{accent-color:var(--teal)}
 .monitor-readouts time{font-size:.8rem;font-weight:550;line-height:1.25;display:block}
 .monitor-detail header{display:flex;justify-content:space-between;align-items:start;gap:.65rem;flex-wrap:wrap}
 .monitor-note{font-size:.95rem;color:var(--muted)}
-.monitor-detail .monitor-readouts{grid-template-columns:repeat(5,minmax(0,1fr));margin-block:.8rem}
+.monitor-detail .monitor-readouts{grid-template-columns:repeat(3,minmax(0,1fr));margin-block:.8rem}
 .monitor-kpis{grid-template-columns:repeat(3,minmax(0,1fr));margin:.8rem 0}
 .monitor-kpis>div{padding:.75rem;background:var(--subtle);border-radius:8px}
 .monitor-kpis dd{font-size:clamp(1rem,2.2vw,1.65rem);letter-spacing:-.025em}
@@ -205,4 +205,7 @@ fieldset input[type=checkbox]{margin-top:.2rem;flex-shrink:0}
 .monitor-endpoint{display:grid;gap:.25rem;margin-top:.9rem}
 .monitor-endpoint span{font-size:.8rem;color:var(--muted)}
 .monitor-endpoint code{overflow-wrap:anywhere;font-size:.86rem;color:var(--ink)}
+.monitor-count.quiet strong{color:var(--muted)}
+.monitor-count.quiet .status{background:var(--neutral-bg);color:var(--muted)}
+.service-editor fieldset textarea{min-height:4.5rem}
 "

@@ -47,7 +47,18 @@ animations respect reduced-motion settings.
 
 ### My PulseBeam
 
-![Signed-in PulseBeam dashboard in dark mode with Status disabled and one private service](docs/screenshots/my-pulsebeam.png)
+![Signed-in PulseBeam dashboard in dark mode, with service failures and stale observations prioritized](docs/screenshots/my-pulsebeam.png)
+
+![Private service detail with HTTP diagnostics, 24-hour metrics and recent checks](docs/screenshots/private-monitor-detail.png)
+
+<details>
+<summary>Configure a custom HTTP request</summary>
+
+![Private HTTP request editor with POST, payload and response assertion](docs/screenshots/private-request-editor.png)
+
+</details>
+
+The private dashboard prioritizes failures, stale observations, and missing data. An enabled monitor is marked stale when the latest observation is older than two configured intervals plus 60 seconds; stale results do not imply a new outage.
 
 <details>
 <summary>See the mobile layout</summary>

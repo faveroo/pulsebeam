@@ -75,7 +75,11 @@ fn invalid_service() -> decode.Decoder(service.Service) {
   decode.failure(dummy, "private service")
 }
 
-fn validate(settings: Settings, allowlist: List(String)) -> Result(Nil, Error) {
+fn validate(
+  settings: Settings,
+  allowlist: List(String),
+  post_hosts: List(String),
+) -> Result(Nil, Error) {
   case
     string.byte_size(string.trim(settings.name)) > 0
     && string.byte_size(settings.name) <= 120
@@ -88,9 +92,19 @@ fn validate(settings: Settings, allowlist: List(String)) -> Result(Nil, Error) {
   {
     False -> Error(InvalidSettings)
     True ->
-      case private_endpoint.allowed(string.trim(settings.url), allowlist) {
-        True -> Ok(Nil)
-        False -> Error(EndpointNotAllowed)
+      case
+        settings.request_config.method,
+        private_endpoint.allowed(string.trim(settings.url), allowlist),
+        private_endpoint.post_allowed(
+          string.trim(settings.url),
+          allowlist,
+          post_hosts,
+        )
+      {
+        "POST", _, True -> Ok(Nil)
+        "POST", _, False -> Error(EndpointNotAllowed)
+        _, True, _ -> Ok(Nil)
+        _, False, _ -> Error(EndpointNotAllowed)
       }
   }
 }
@@ -114,8 +128,9 @@ pub fn create_owned(
   owner: accounts.User,
   settings: Settings,
   allowlist: List(String),
+  post_hosts: List(String),
 ) -> Result(service.Service, Error) {
-  use _ <- result.try(validate(settings, allowlist))
+  use _ <- result.try(validate(settings, allowlist, post_hosts))
   case
     pog.transaction(db, fn(tx) {
       use _ <- result.try(lock_owner(tx, owner.id))
@@ -180,8 +195,9 @@ pub fn update_owned(
   id: service.ServiceId,
   settings: Settings,
   allowlist: List(String),
+  post_hosts: List(String),
 ) -> Result(service.Service, Error) {
-  use _ <- result.try(validate(settings, allowlist))
+  use _ <- result.try(validate(settings, allowlist, post_hosts))
   case
     pog.query(
       "

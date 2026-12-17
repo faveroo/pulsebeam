@@ -5,11 +5,32 @@ import gleam/httpc
 import gleam/result
 import gleam/string
 import pulsebeam/monitoring/ports
+import pulsebeam/private_endpoint
 import pulsebeam/service
 import pulsebeam/service_check
 
 pub fn new() -> ports.HttpTransport {
-  ports.HttpTransport(get: get, check: check)
+  let managed = private_endpoint.configured_hosts("PULSEBEAM_MANAGED_HOSTS")
+  let post_hosts = private_endpoint.configured_hosts("PULSEBEAM_POST_HOSTS")
+  new_with_post_policy(fn(url) {
+    private_endpoint.post_allowed(url, managed, post_hosts)
+  })
+}
+
+/// Explicit dependency injection for a controlled transport test fixture.
+/// Production callers must use new(), which denies POST unless opted in.
+pub fn new_with_post_policy(
+  post_allowed: fn(String) -> Bool,
+) -> ports.HttpTransport {
+  ports.HttpTransport(get: get, check: fn(config) {
+    case
+      service.request_config(config).method == "POST"
+      && !post_allowed(service.url(config))
+    {
+      True -> Error(service_check.InvalidRequest)
+      False -> check(config)
+    }
+  })
 }
 
 fn get(url: String) -> Result(Int, service_check.ServiceCheckError) {

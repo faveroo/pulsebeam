@@ -30,6 +30,7 @@ pub type Config {
     registration_open: Bool,
     invite_only: Bool,
     allowed_hosts: List(String),
+    post_hosts: List(String),
   )
 }
 
@@ -108,7 +109,7 @@ pub fn read_form(req: WebRequest, config: Config) -> Result(Form, WebResponse) {
         403,
         "Origem ou formato do formulário não permitido.",
       ))
-    True, Ok(bytes) if bytes > 0 && bytes <= 8192 ->
+    True, Ok(bytes) if bytes > 0 && bytes <= 32_768 ->
       case mist.read_body(req, max_body_limit: 32_768) {
         Ok(body) ->
           case bit_array.to_string(body.body) |> result.try(uri.parse_query) {
@@ -493,6 +494,7 @@ fn account_action(
                   user,
                   input,
                   config.allowed_hosts,
+                  config.post_hosts,
                 )
               {
                 Ok(_) -> redirect("/my")
@@ -536,7 +538,7 @@ fn account_action(
                         found,
                         config.status_enabled,
                         Some(
-                          "Verifique o código HTTP e o intervalo do serviço.",
+                          "Verifique o código HTTP, intervalo, tipo de requisição e confirmação de POST.",
                         ),
                       )
                     Ok(input) ->
@@ -547,6 +549,7 @@ fn account_action(
                           id,
                           input,
                           config.allowed_hosts,
+                          config.post_hosts,
                         )
                       {
                         Ok(_) ->
@@ -820,6 +823,6 @@ fn request_inputs(config: service.RequestConfig) -> String {
   <> "<label class='field'>Conteúdo esperado (trecho literal, opcional)<textarea name='expected_body' maxlength='1024'>"
   <> render.escape(config.expected_body)
   <> "</textarea></label>"
-  <> "<p class='muted'>Não inclua credenciais ou dados sensíveis. HEAD não permite validar o corpo. A resposta deve conter o trecho exato, até 64 KiB.</p>"
+  <> "<p class='muted'>Não inclua credenciais ou dados sensíveis. HEAD não permite validar o corpo. A resposta deve conter o trecho exato, até 64 KiB. POST requer autorização do host pelo administrador.</p>"
   <> "<label><input type='checkbox' name='confirm_post'> Entendo que POST será repetido automaticamente e pode causar alterações. Use apenas endpoints de teste, sem efeitos indesejados.</label></fieldset>"
 }

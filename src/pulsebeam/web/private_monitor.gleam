@@ -124,7 +124,11 @@ fn time_html(at: Timestamp) -> String {
   "<time datetime='"
   <> render.escape(timestamp.to_rfc3339(at, duration.seconds(0)))
   <> "'>"
-  <> render.escape(timestamp.to_http_date(at))
+  <> render.escape(
+    timestamp.to_rfc3339(at, duration.seconds(0))
+    |> string.slice(0, 19)
+    |> string.replace("T", " "),
+  )
   <> "</time>"
 }
 
@@ -180,6 +184,10 @@ pub fn dashboard(
     list.map([Down, Stale, Unavailable, NoData, Up, Paused], fn(current) {
       "<div class='monitor-count "
       <> label(current)
+      <> case count(current) {
+        "0" -> " quiet"
+        _ -> ""
+      }
       <> "'><strong>"
       <> count(current)
       <> "</strong>"
