@@ -1,7 +1,7 @@
 # Pulsebeam visual system
 
 Pulsebeam is an operator console, not a marketing dashboard. It uses a single
-dark theme even when a browser or system requests a light appearance.
+dark theme even when a browser or system requests a light appearance. All UI changes must follow the [design guidelines](design-guidelines.md).
 
 ## Design direction
 

@@ -1,0 +1,46 @@
+# Pulsebeam security and performance guidelines
+
+Pulsebeam is a self-hostable network monitoring application. **Security and privacy come first; correctness and reliability are prerequisites; performance is optimized only within those constraints.** A faster implementation that weakens authorization, TLS, isolation, data protection or correctness is unacceptable. Raise a security or verification blocker rather than bypassing a guard, disabling a test or asserting that an untested change is safe.
+
+## 1. Security requirements
+
+### Requests and network boundaries
+
+- Treat form fields, URLs, response bytes, JSON and database records as untrusted. Validate at trust boundaries, including appropriate checks at the worker before sending requests; never rely on frontend validation alone.
+- Keep web-managed destinations explicitly operator-approved: exact HTTPS DNS hostnames, port 443, no wildcards, IP literals, arbitrary ports, embedded credentials, queries, fragments or redirects. Verify TLS certificates and hostnames. Never disable TLS verification as a workaround. An allowlist is not an IP-level firewall: constrain outbound traffic, protect DNS resolution and deny unintended infrastructure destinations. Preserve the documented distinction between web-managed configuration and trusted operator CLI/database configuration; do not expand untrusted input access to the latter.
+- POST is state-changing. Require the managed host allowlist and dedicated POST-host opt-in at send time, plus explicit owner confirmation on configuration. Authenticated requests recheck approved HTTPS destinations at send time. Fail closed after policy revocation. Use designated safe or idempotent endpoints, not live mutations in tests.
+- Preserve bounded request configuration and restricted methods/content types. Reject unsupported methods, injected headers, malformed values and ambiguous HTTP framing. New request capabilities require a threat model, validation, authorization and integration tests before enabling them.
+
+### Identity, authorization and credentials
+
+- Scope every user-facing private-service read and write to the authenticated owner. Derive authorization from the session, not a submitted ID or username. Enforce CSRF and expected Origin where applicable, secure cookie behavior, invitation rules and server-side administrator checks. A hidden link or button is not authorization.
+- Use least-privilege PostgreSQL roles; retain separation of web and monitoring identities. Bind SQL parameters. Changes to constraints, credentials or privileges require explicit review, legacy-data migration verification and tests.
+- Bearer tokens are write-only, encrypted with AES-256-GCM using a fresh random nonce and authenticated service ID/URL binding. Use the operator key, never a default or hard-coded production key. Store keys separately from database backups and source control; see [Bearer tokens](bearer-tokens.md). Blank input preserves a credential only for the identical target. Changing targets requires explicit replacement/removal. Missing keys, failed decryption, malformed credentials and revoked allowlists fail closed; never silently retry without authorization. POST-specific safeguards remain mandatory.
+- Never put secrets or production data (tokens, passwords, keys, session cookies, personal data, sensitive payloads, raw response bodies or private URLs) in logs, metrics labels, public responses, errors, screenshots, fixtures or commits. Diagnostics expose only appropriate safe metadata. Use fictional endpoints and synthetic credentials in isolated tests. Encryption at rest does not protect a compromised application process or host.
+- Keep dependency and CI permissions minimal. Prefer audited libraries and version-pinned workflows; review new packages, transitive changes, relevant vulnerabilities, licenses and Erlang FFI before adding or updating them. Do not introduce unverified installers, unnecessary services or production credentials to CI.
+
+### Public surfaces, inputs and persistence
+
+- Status is optional and read-only to anonymous viewers. Publish only explicitly shared services and approved public fields. Never leak request configuration, credential metadata or private services. Verify disabled and hidden routes reject direct requests. Keep social content and administrator mutation gates separate.
+- Escape dynamic HTML and attributes; maintain accessible error messages without reflecting confidential input. Preserve CSP, request-size limits, quotas, intervals, pagination and rate limits. Reject invalid inputs before costly work, enforce limits server-side and document operator infrastructure requirements.
+- Preserve existing status-only and literal defaults on migration. Avoid destructive schema or data changes. JSON-field comparison must maintain object-subset matching, ordered exact arrays, null vs missing, duplicate-key rejection and exact numeric semantics. Preserve expectation/body/depth limits and distinguish HTTP mismatch, invalid JSON, JSON mismatch, unavailable body, transport and credential failures while retaining real HTTP code/latency where available. `httpc` currently buffers the response **before** the 64 KiB assertion limit; this is not a hard download or memory limit. Use network-level response limits where necessary. A hard response cap requires verified transport enforcement.
+
+## 2. Performance requirements (only after security)
+
+- Keep BEAM workers isolated, supervised and recoverable. Bound concurrency, queues, timers, retries, payloads and history reads; avoid unlimited processes, unbounded mailboxes, busy loops and failures that block unrelated services. Preserve scheduling, reconciliation and stale/no-data semantics. Test overload and recovery.
+- Keep Gleam domain logic independent of database/HTTP infrastructure; use typed results and explicit errors. Prefer changes with small, reviewable scope over needless dependencies, abstractions or concurrency.
+- Use selective SQL projections and appropriate indexes; avoid redundant queries, N+1 reads and unbounded result sets. Paginate history and scope transactions/locks to required invariants. Use `EXPLAIN (ANALYZE, BUFFERS)` on representative disposable datasets to verify changes. Keep owner checks and constraints when caching; never share owner-specific cached data across sessions.
+- Establish a reproducible baseline and an explicit resource/latency budget before optimizing. Measure relevant before/after results (fixture scale, workload, runtime/OTP/DB versions, CPU/memory, query count, latency percentiles or throughput, mailbox depth and error rate). Distinguish measured results from estimates; do not claim gains without evidence or trade away semantics to improve numbers. Never benchmark production data/endpoints without separate explicit authorization.
+- Keep dashboards responsive with small initial responses, bounded charts/history, efficient SVG/CSS and minimal JavaScript. Validate representative synthetic data and actual rendered behavior. Do not remove security headers, output escaping, authorization, TLS, or accessible states for perceived speed. Follow the [design guidelines](design-guidelines.md).
+
+## 3. Required verification before merge
+
+- [ ] Review trust boundaries and failure modes for changed inputs, routes, workers or integrations. Add negative tests for cross-account access, direct public/disabled routes, CSRF/origin, malformed and oversized input, host/redirect/TLS policy, missing/revoked credentials, POST opt-in and redaction as applicable.
+- [ ] Use a disposable migrated PostgreSQL database and synthetic HTTP/HTTPS fixtures. Verify success/failure, persistence/reload, reconfiguration and upgrade from existing rows; verify both self-hosted and hosted profiles when applicable. Test that real secrets never enter SQL/plaintext storage, public responses, logs or snapshots; verify security checks remain active.
+- [ ] Run `gleam format --check`, `gleam check` and `gleam test` with the repository toolchain. Run relevant real HTTP smoke scripts (`scripts/test_platform.py`, `scripts/test_public_web.py`), deterministic triage checks and Compose/migration tests. Require green CI under `.github/workflows/ci.yml`. Never claim checks pass without observing results. For UI changes, apply the design checklist under both OS color preferences (the application must remain dark).
+- [ ] For performance changes, provide repeatable evidence of improvement and security/correctness regression tests. If measurements are unavailable, label performance unverified rather than claiming an improvement.
+- [ ] Document operator configuration, compatibility, assumptions, migration/rollback and known limits. Keep commits and PR scope reviewable. Record test results and blockers. Never merge a known security regression or weaken a failing test to get green CI.
+
+## References
+
+Read [self-hosting](self-hosting.md), [hosted deployment](hosted.md), [HTTP monitors](http-monitors.md), [Bearer tokens](bearer-tokens.md), [architecture](architecture.md), [persistence](persistence.md) and [triage](triage.md) alongside this policy. Keep implementation, documented constraints and verified tests aligned when changing a guarantee.
