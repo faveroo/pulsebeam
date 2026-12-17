@@ -17,14 +17,16 @@
 send(Pinned, Host0, Port, Tls, Method, Path, {Headers, Payload}) ->
     Parent = self(),
     Ref = make_ref(),
-    {Worker, Mon} = spawn_monitor(fun() ->
+    {Worker, Mon} = spawn_opt(fun() ->
         Result = try
-            execute(Pinned, Host0, Port, Tls, Method, Path, Headers, Payload)
+            execute(Parent, Pinned, Host0, Port, Tls, Method, Path, Headers, Payload)
         catch
             _:_ -> {error, invalid_response}
         end,
+        %% The connection is already closed before severing the lifecycle link.
+        unlink(Parent),
         Parent ! {Ref, Result}
-    end),
+    end, [link, monitor]),
     %% Emergency supervisor deadline. The isolated owner is killed on expiry;
     %% Gun closes its connection on owner death. No late messages reach the
     %% monitor's mailbox (Gun replies go to Worker only).
@@ -35,13 +37,16 @@ send(Pinned, Host0, Port, Tls, Method, Path, {Headers, Payload}) ->
         {'DOWN', Mon, process, Worker, _} ->
             {error, invalid_response}
     after ?TOTAL_TIMEOUT + 500 ->
+        %% The worker is normally linked for parent-death cancellation. Never
+        %% let our own emergency timeout kill the calling monitor process.
+        unlink(Worker),
         exit(Worker, kill),
         receive {'DOWN', Mon, process, Worker, _} -> ok after 250 -> erlang:demonitor(Mon, [flush]) end,
         receive {Ref, _} -> ok after 0 -> ok end,
         {error, timeout}
     end.
 
-execute(Pinned, Host0, Port, Tls, Method, Path, Headers, Payload) ->
+execute(Parent, Pinned, Host0, Port, Tls, Method, Path, Headers, Payload) ->
     Host = unbracket(Host0),
     case valid_request(Host, Port, Method, Path) of
         false -> {error, invalid_request};
@@ -57,6 +62,7 @@ execute(Pinned, Host0, Port, Tls, Method, Path, Headers, Payload) ->
                     {ok, Conn} ->
                         Mon = erlang:monitor(process, Conn),
                         try
+                            guard_connection(Parent, self(), Conn),
                             case gun:await_up(Conn, remaining(Deadline, ?CONNECT_TIMEOUT * 2), Mon) of
                                 {ok, http} ->
                                     Stream = gun:request(Conn, Method, Path, RequestHeaders, Payload, #{flow => 1}),
@@ -73,6 +79,29 @@ execute(Pinned, Host0, Port, Tls, Method, Path, Headers, Payload) ->
                 end
         end
     end.
+
+%% Gun monitors its owner, but closes an active stream gracefully by default.
+%% A separate lifecycle guard force-terminates the temporary Gun connection
+%% when its monitor caller or isolated HTTP worker dies. Installing the guard
+%% before the first request makes it impossible to leave an active orphan
+%% response even if the caller is killed immediately after sending.
+guard_connection(Parent, Worker, Conn) ->
+    Guard = spawn(fun() ->
+        ParentMon = erlang:monitor(process, Parent),
+        WorkerMon = erlang:monitor(process, Worker),
+        ConnMon = erlang:monitor(process, Conn),
+        Worker ! {guard_ready, self()},
+        receive
+            {'DOWN', ParentMon, process, Parent, _} ->
+                exit(Conn, kill),
+                exit(Worker, kill);
+            {'DOWN', WorkerMon, process, Worker, _} ->
+                exit(Conn, kill);
+            {'DOWN', ConnMon, process, Conn, _} ->
+                ok
+        end
+    end),
+    receive {guard_ready, Guard} -> ok after 1000 -> error(connection_guard_timeout) end.
 
 valid_request(Host, Port, Method, Path) ->
     byte_size(Host) > 0 andalso byte_size(Host) =< 253

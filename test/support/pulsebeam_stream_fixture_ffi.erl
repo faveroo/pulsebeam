@@ -1,5 +1,5 @@
 -module(pulsebeam_stream_fixture_ffi).
--export([start/4, sent/1]).
+-export([start/4, sent/1, owner_death/0]).
 
 %% Send deliberate bounded synthetic response data, then report how many body
 %% bytes the fixture could send before Pulsebeam closed the connection.
@@ -70,3 +70,37 @@ send_chunks(Socket, Mode, Total, Delay, Count) ->
         ok -> send_chunks(Socket, Mode, Total, Delay, Count+N);
         _ -> Count
     end.
+
+%% The fixture controls the client caller, not Gun's internal worker. Once a
+%% request has reached the socket and a partial body is sent, kill only the
+%% outer caller (as the monitoring controller may do on retirement).
+owner_death() ->
+    {ok, Listen} = gen_tcp:listen(0, [binary, {active, false}, {ip, {127, 0, 0, 1}}]),
+    {ok, Port} = inet:port(Listen),
+    {Caller, Mon} = spawn_monitor(fun() ->
+        pulsebeam_bounded_http_ffi:send(none, <<"127.0.0.1">>, Port, false,
+            <<"GET">>, <<"/">>, {[], <<>>})
+    end),
+    Result = case gen_tcp:accept(Listen, 2000) of
+        {ok, Socket} ->
+            Outcome = case gen_tcp:recv(Socket, 0, 2000) of
+                {ok, _} ->
+                    gen_tcp:send(Socket, <<"HTTP/1.1 200 OK\r\nContent-Length: 65536\r\nConnection: close\r\n\r\nx">>),
+                    timer:sleep(40),
+                    Start = erlang:monotonic_time(millisecond),
+                    exit(Caller, kill),
+                    case gen_tcp:recv(Socket, 0, 1500) of
+                        {error, closed} -> {ok, erlang:monotonic_time(millisecond) - Start};
+                        {error, econnreset} -> {ok, erlang:monotonic_time(millisecond) - Start};
+                        _ -> {error, nil}
+                    end;
+                _ -> {error, nil}
+            end,
+            gen_tcp:close(Socket),
+            Outcome;
+        _ -> {error, nil}
+    end,
+    gen_tcp:close(Listen),
+    exit(Caller, kill),
+    receive {'DOWN', Mon, process, Caller, _} -> ok after 1000 -> erlang:demonitor(Mon, [flush]) end,
+    Result.

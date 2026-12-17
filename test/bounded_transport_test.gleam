@@ -123,3 +123,11 @@ pub fn response_redirect_is_observed_without_following_test() {
   assert check.outcome == service_check.HttpResponse(302)
   assert sent(id) == Ok(0)
 }
+
+@external(erlang, "pulsebeam_stream_fixture_ffi", "owner_death")
+fn owner_death() -> Result(Int, Nil)
+
+pub fn killed_monitor_owner_closes_active_response_promptly_test() {
+  let assert Ok(elapsed) = owner_death()
+  assert elapsed < 1500
+}
