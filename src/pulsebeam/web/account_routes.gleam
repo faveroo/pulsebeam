@@ -18,6 +18,7 @@ import pulsebeam/infrastructure/postgres/private_services.{
   type Settings, Settings,
 }
 import pulsebeam/json_fields
+import pulsebeam/private_endpoint
 import pulsebeam/service.{type Service}
 import pulsebeam/web/icons
 import pulsebeam/web/private_monitor
@@ -224,17 +225,186 @@ pub fn settings_inputs(
   interval: Int,
   enabled: Bool,
 ) -> String {
+  settings_fields(
+    name,
+    url,
+    int.to_string(status),
+    int.to_string(interval),
+    enabled,
+  )
+}
+
+fn settings_fields(
+  name: String,
+  url: String,
+  status: String,
+  interval: String,
+  enabled: Bool,
+) -> String {
   let checked = case enabled {
     True -> " checked"
     False -> ""
   }
   input("name", "Nome", name)
   <> input("url", "URL HTTPS", url)
-  <> input("status", "HTTP esperado", int.to_string(status))
-  <> input("interval", "Intervalo (s)", int.to_string(interval))
+  <> input("status", "HTTP esperado", status)
+  <> input("interval", "Intervalo (s)", interval)
   <> "<label><input type='checkbox' name='enabled'"
   <> checked
   <> "> Monitorar</label><br>"
+}
+
+// Render only an explicit safe projection of an authenticated submission.
+// Credentials and confirmation fields are deliberately absent from this type.
+type MonitorDraft {
+  MonitorDraft(
+    name: String,
+    url: String,
+    status: String,
+    interval: String,
+    enabled: Bool,
+    custom: service.RequestConfig,
+  )
+}
+
+type MonitorError {
+  MonitorError(status: Int, message: String, draft: MonitorDraft)
+}
+
+fn blank_draft() -> MonitorDraft {
+  MonitorDraft("", "", "200", "60", True, service.default_request())
+}
+
+fn saved_draft(config: Service) -> MonitorDraft {
+  MonitorDraft(
+    service.name(config),
+    service.url(config),
+    int.to_string(service.expected_status(config)),
+    int.to_string(service.interval_seconds(config)),
+    service.is_enabled(config),
+    service.request_config(config),
+  )
+}
+
+// Never redisplay credential fields, even if an exact submitted secret was
+// accidentally pasted into another field. Drop oversized or NUL-containing
+// strings instead of truncating request bodies into different requests.
+fn safe_draft_field(form: Form, name: String, max_bytes: Int) -> String {
+  let value = field(form, name)
+  let credentials =
+    list.filter(
+      [
+        field(form, "bearer_token"),
+        field(form, "password"),
+        field(form, "csrf"),
+      ],
+      fn(secret) { secret != "" },
+    )
+  case
+    string.byte_size(value) <= max_bytes
+    && !string.contains(value, "\u{0000}")
+    && !list.any(credentials, fn(secret) { string.contains(value, secret) })
+  {
+    True -> value
+    False -> ""
+  }
+}
+
+fn submitted_draft(form: Form, config: Config) -> MonitorDraft {
+  let url = safe_draft_field(form, "url", 2048)
+  let url = case
+    private_endpoint.allowed(string.trim(url), config.allowed_hosts)
+  {
+    True -> url
+    False -> ""
+  }
+  let method = case field(form, "request_method") {
+    "POST" -> "POST"
+    "HEAD" -> "HEAD"
+    _ -> "GET"
+  }
+  let mode = case field(form, "expected_body_mode") {
+    "json_fields" -> "json_fields"
+    _ -> "contains"
+  }
+  let submitted_type = field(form, "request_content_type")
+  let content_type = case submitted_type {
+    "application/json"
+    | "text/plain"
+    | "application/xml"
+    | "application/x-www-form-urlencoded" -> submitted_type
+    _ -> ""
+  }
+  MonitorDraft(
+    safe_draft_field(form, "name", 512),
+    url,
+    safe_draft_field(form, "status", 32),
+    safe_draft_field(form, "interval", 32),
+    field(form, "enabled") == "on",
+    service.RequestConfig(
+      method,
+      safe_draft_field(form, "request_payload", 8192),
+      content_type,
+      safe_draft_field(form, "expected_body", 1024),
+      mode,
+    ),
+  )
+}
+
+fn invalid_monitor(
+  form: Form,
+  config: Config,
+  status: Int,
+  message: String,
+) -> MonitorError {
+  MonitorError(status, message, submitted_draft(form, config))
+}
+
+fn draft_inputs(draft: MonitorDraft) -> String {
+  settings_fields(
+    draft.name,
+    draft.url,
+    draft.status,
+    draft.interval,
+    draft.enabled,
+  )
+  <> "<p class='muted'>Limites: 25 serviços privados por conta e 64 serviços ativos por instalação.</p>"
+  <> request_inputs(draft.custom)
+}
+
+fn retry_help() -> String {
+  "<p class='validation-help'>Revise os campos. Valores inseguros ou acima dos limites não são reapresentados; uma URL não autorizada é removida. Se necessário, informe novamente o token. Confirme novamente POST ou a remoção de credencial antes de salvar.</p>"
+}
+
+fn new_monitor(
+  session: Session,
+  status_enabled: Bool,
+  failure: Option(MonitorError),
+) -> WebResponse {
+  let #(status, draft, feedback) = case failure {
+    None -> #(200, blank_draft(), "")
+    Some(error) -> #(
+      error.status,
+      error.draft,
+      "<div tabindex='-1' autofocus data-monitor-error>"
+        <> form_error(error.message, "service-create-error")
+        <> retry_help()
+        <> "</div>",
+    )
+  }
+  render.html_for(
+    status_enabled,
+    status,
+    "Novo serviço privado",
+    "<a class='backlink' href='/my'>"
+      <> icons.svg(icons.ArrowLeft)
+      <> "My PulseBeam</a><section class='card form-panel'><h1>Novo serviço privado</h1><p class='muted'>Somente você poderá ver o histórico.</p>"
+      <> feedback
+      <> form_start("/my/new", session)
+      <> draft_inputs(draft)
+      <> token_inputs(False)
+      <> "<button type='submit'>Criar</button></form></section>",
+  )
 }
 
 pub fn handle(
@@ -472,25 +642,7 @@ fn account_action(
   let user = accounts.session_user(session)
   case req.method, path {
     Get, ["my"] -> dashboard(db, session, config.status_enabled)
-    Get, ["my", "new"] ->
-      render.html_for(
-        config.status_enabled,
-        200,
-        "Novo serviço privado",
-        "<a class='backlink' href='/my'>"
-          <> icons.svg(icons.ArrowLeft)
-          <> "My PulseBeam</a><section class='card form-panel'>"
-          <> render.section_title(
-          icons.Plus,
-          "Novo serviço privado",
-          "Somente você poderá ver o histórico.",
-        )
-          <> form_start("/my/new", session)
-          <> settings_inputs("", "", 200, 60, True)
-          <> request_inputs(service.default_request())
-          <> token_inputs(False)
-          <> "<button type='submit'>Criar</button></form></section>",
-      )
+    Get, ["my", "new"] -> new_monitor(session, config.status_enabled, None)
     Get, ["my", raw] ->
       case service.service_id_from_string(raw) {
         Ok(id) ->
@@ -520,15 +672,28 @@ fn account_action(
               {
                 Ok(_) -> redirect("/my")
                 Error(error) ->
-                  error_response(
-                    400,
-                    private_service_error(
-                      error,
-                      "Serviço inválido, limite atingido ou host não autorizado.",
-                    ),
+                  new_monitor(
+                    session,
+                    config.status_enabled,
+                    Some(invalid_monitor(
+                      form,
+                      config,
+                      monitor_error_status(error),
+                      private_service_error(error, form),
+                    )),
                   )
               }
-            Error(_) -> error_response(400, monitor_settings_error(form))
+            Error(_) ->
+              new_monitor(
+                session,
+                config.status_enabled,
+                Some(invalid_monitor(
+                  form,
+                  config,
+                  400,
+                  monitor_settings_error(form),
+                )),
+              )
           }
       }
     Post, ["my", "alerts", raw] if config.status_enabled ->
@@ -560,7 +725,12 @@ fn account_action(
                         session,
                         found,
                         config.status_enabled,
-                        Some(monitor_settings_error(form)),
+                        Some(invalid_monitor(
+                          form,
+                          config,
+                          400,
+                          monitor_settings_error(form),
+                        )),
                       )
                     Ok(input) ->
                       case
@@ -581,9 +751,11 @@ fn account_action(
                             session,
                             found,
                             config.status_enabled,
-                            Some(private_service_error(
-                              error,
-                              "Há uma configuração inválida ou o host não está autorizado. Os dados salvos foram mantidos.",
+                            Some(invalid_monitor(
+                              form,
+                              config,
+                              monitor_error_status(error),
+                              private_service_error(error, form),
                             )),
                           )
                       }
@@ -749,18 +921,31 @@ fn own_detail(
   session: Session,
   config: Service,
   status_enabled: Bool,
-  edit_error: Option(String),
+  edit_error: Option(MonitorError),
 ) -> WebResponse {
   let id = service.id(config)
   let at = timestamp.system_time()
-  let #(status, fallback_open, feedback, dialog_description) = case edit_error {
-    Some(message) -> #(
-      400,
+  let #(status, draft, fallback_open, feedback, dialog_description) = case
+    edit_error
+  {
+    Some(error) -> #(
+      error.status,
+      error.draft,
       " open data-edit-error",
-      form_error(message, "service-edit-error"),
+      "<div tabindex='-1' autofocus data-monitor-error>"
+        <> form_error(error.message, "service-edit-error")
+        <> case error.status {
+        503 ->
+          "<p>Não foi possível confirmar a gravação. Consulte o serviço antes de reenviar.</p>"
+        404 -> "<p>O serviço não está mais disponível. Volte ao painel.</p>"
+        _ ->
+          "<p>As alterações não foram salvas. Os dados anteriores continuam em uso.</p>"
+      }
+        <> retry_help()
+        <> "</div>",
       " aria-describedby='service-edit-error'",
     )
-    None -> #(200, "", "", "")
+    None -> #(200, saved_draft(config), "", "", "")
   }
   render.html_for(
     status_enabled,
@@ -782,14 +967,7 @@ fn own_detail(
       <> "<p class='muted'>As alterações valem nas próximas verificações.</p>"
       <> feedback
       <> form_start("/my/" <> service.service_id_to_string(id), session)
-      <> settings_inputs(
-      service.name(config),
-      service.url(config),
-      service.expected_status(config),
-      service.interval_seconds(config),
-      service.is_enabled(config),
-    )
-      <> request_inputs(service.request_config(config))
+      <> draft_inputs(draft)
       <> token_inputs(service.has_bearer_token(config))
       <> "<div class='button-row edit-actions'><button type='submit'>Salvar alterações</button>"
       <> "<button type='button' hidden data-edit-close>Cancelar</button></div></form></div></details>"
@@ -883,29 +1061,51 @@ fn response_mode_option(
 
 fn monitor_settings_error(form: Form) -> String {
   let token = field(form, "bearer_token")
-  case
-    token != ""
-    && {
-      !bearer_token.valid_token(token)
-      || field(form, "remove_bearer_token") == "on"
+  let method = field(form, "request_method")
+  let status = int.parse(field(form, "status"))
+  let interval = int.parse(field(form, "interval"))
+  case status, interval {
+    Ok(code), _ if code >= 100 && code <= 599 -> {
+      case interval {
+        Ok(seconds) if seconds >= 30 && seconds <= 86_400 -> {
+          case
+            token != ""
+            && {
+              !bearer_token.valid_token(token)
+              || field(form, "remove_bearer_token") == "on"
+            }
+          {
+            True ->
+              "Informe um Bearer Token válido, sem o prefixo Bearer, ou escolha remover o token salvo."
+            False -> response_settings_error(form, method)
+          }
+        }
+        _ -> "Informe um intervalo inteiro entre 30 e 86400 segundos."
+      }
     }
-  {
-    True ->
-      "Informe um Bearer Token válido, sem o prefixo Bearer, ou escolha remover o token salvo."
-    False -> response_settings_error(form)
+    _, _ -> "Informe um código HTTP inteiro entre 100 e 599."
   }
 }
 
-fn response_settings_error(form: Form) -> String {
-  case field(form, "expected_body_mode") {
-    "json_fields" ->
-      case json_fields.valid_expectation(field(form, "expected_body")) {
-        False ->
-          "Informe um objeto JSON válido, com chaves únicas, no campo Conteúdo esperado (até 1 KiB)."
-        True -> "Verifique o método HTTP, intervalo e configuração do monitor."
+fn response_settings_error(form: Form, method: String) -> String {
+  case method, field(form, "confirm_post") {
+    "POST", confirmation if confirmation != "on" ->
+      "Confirme que o POST pode ser repetido automaticamente antes de salvar."
+    "HEAD", _ ->
+      "HEAD aceita apenas o código HTTP esperado, sem payload ou validação do corpo."
+    _, _ ->
+      case field(form, "expected_body_mode") {
+        "json_fields" ->
+          case json_fields.valid_expectation(field(form, "expected_body")) {
+            False ->
+              "Informe um objeto JSON válido, com chaves únicas, no campo Conteúdo esperado (até 1 KiB)."
+            True ->
+              "Verifique o método HTTP, Content-Type, payload (até 8 KiB) e conteúdo esperado (até 1 KiB)."
+          }
+        "contains" | "" ->
+          "Verifique o método HTTP, Content-Type, payload (até 8 KiB) e conteúdo esperado (até 1 KiB)."
+        _ -> "Selecione um modo válido de validação da resposta."
       }
-    _ ->
-      "Verifique o código HTTP, intervalo, tipo de requisição e confirmação de POST."
   }
 }
 
@@ -947,15 +1147,37 @@ fn token_inputs(configured: Bool) -> String {
   <> "<p id='bearer-help' class='validation-help'>O token fica criptografado e não será exibido novamente. O administrador precisa habilitar a chave de criptografia. Ao alterar a URL do endpoint, remova ou substitua o token. Use apenas credenciais com o menor privilégio necessário.</p></fieldset></details>"
 }
 
-fn private_service_error(
-  error: private_services.Error,
-  fallback: String,
-) -> String {
+fn private_service_error(error: private_services.Error, form: Form) -> String {
   case error {
     private_services.TokenTargetChanged ->
       "Para alterar a URL, remova ou substitua o token salvo."
     private_services.TokenKeyUnavailable ->
       "Chave de criptografia indisponível. Solicite a configuração ao administrador."
-    _ -> fallback
+    private_services.EndpointNotAllowed ->
+      case field(form, "request_method") {
+        "POST" ->
+          "A URL HTTPS precisa estar autorizada pelo administrador também para POST."
+        _ -> "Informe uma URL HTTPS de um host autorizado pelo administrador."
+      }
+    private_services.InvalidSettings ->
+      case
+        string.byte_size(string.trim(field(form, "name"))) == 0
+        || string.byte_size(field(form, "name")) > 120
+      {
+        True -> "Informe um nome de 1 a 120 bytes."
+        False -> monitor_settings_error(form)
+      }
+    private_services.LimitReached -> "Limite de 25 serviços privados atingido."
+    private_services.DatabaseFailure ->
+      "Não foi possível salvar agora. Tente novamente."
+    private_services.NotFound -> "Serviço não encontrado."
+  }
+}
+
+fn monitor_error_status(error: private_services.Error) -> Int {
+  case error {
+    private_services.DatabaseFailure -> 503
+    private_services.NotFound -> 404
+    _ -> 400
   }
 }

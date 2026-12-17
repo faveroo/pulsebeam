@@ -30,3 +30,9 @@ POST supports an optional request payload (8 KiB) and a fixed selection of Conte
 Content assertions accept UTF-8 responses up to 64 KiB and expectations up to 1 KiB. A larger, non-UTF-8, or nonmatching response fails the assertion and is recorded DOWN with the actual HTTP status and elapsed request latency; if the HTTP status is already unexpected, that reason takes precedence. The body itself is not persisted or returned on public pages. The Erlang HTTP client currently buffers the HTTP response before the assertion limit is applied; this is **not** a hard download or memory limit. Keep approved endpoints small and enforce transport response limits at an egress gateway when needed.
 
 The existing managed HTTPS host allowlist remains mandatory for all private web-created monitors. TLS verification stays enabled and redirects are disabled; arbitrary headers, URL queries and userinfo are intentionally unsupported. Private monitors can optionally authenticate with an encrypted [Bearer Token](bearer-tokens.md). Use network-level egress restrictions as well. Public Status publication through the administrator remains status-only GET, and the custom payload/expectation is never exposed on public routes.
+
+## Recovering from validation errors
+
+The private monitor create and edit forms retain bounded, safe input when a configuration is rejected. Unauthorized URLs and unsafe or oversized text are cleared. Bearer tokens are never returned; supply them again when needed. POST and token removal must be explicitly reconfirmed. An invalid edit keeps the persisted settings in use, including the existing credential, until a valid submission succeeds. If the database cannot confirm a write, check the saved service before retrying.
+
+![A private monitor edit displaying the validation error and retained draft](screenshots/monitor-validation.png)

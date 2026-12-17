@@ -116,7 +116,30 @@ def main():
         bcsrf = csrf(bob.call("/my/new", 200))
         config = dict(name="Private " + prefix, url=target + "personal", status="200", interval="60", enabled="on")
         alice.call("/my/new", 403, {**config, "csrf": "bad"})
-        alice.call("/my/new", 400, {**config, "csrf": acsrf, "url": "https://127.0.0.1/"})
+        blocked_create = alice.call("/my/new", 400, {**config, "csrf": acsrf, "url": "https://127.0.0.1/"})
+        assert "service-create-error" in blocked_create and "name='url' value=''" in blocked_create
+        assert "https://127.0.0.1/" not in blocked_create
+        assert config["name"] in blocked_create
+        draft_token = "fixture-draft-token"
+        attempted_body = '{"draft":"<script>"}'
+        invalid_create = alice.call("/my/new", 400, {
+            **config, "csrf": acsrf, "status": "not-a-code", "interval": "45",
+            "request_method": "POST", "request_payload": attempted_body,
+            "request_content_type": "application/json", "expected_body": "draft response",
+            "bearer_token": draft_token, "confirm_post": "on"})
+        assert "<h1>Novo serviço privado</h1>" in invalid_create and "service-create-error" in invalid_create
+        assert "name='status' value='not-a-code'" in invalid_create and "name='interval' value='45'" in invalid_create
+        assert "value='POST' selected" in invalid_create and "value='application/json' selected" in invalid_create
+        assert "&lt;script&gt;" in invalid_create and "draft response" in invalid_create
+        assert draft_token not in invalid_create and "<script>\"}" not in invalid_create
+        assert "checked" not in re.search(r"<input[^>]+name='confirm_post'[^>]*>", invalid_create)[0]
+        assert " value=" not in re.search(r"<input[^>]+name='bearer_token'[^>]*>", invalid_create)[0]
+        assert "0" == sql(f"SELECT count(*) FROM services WHERE name='Private {prefix}'")
+        redacted = alice.call("/my/new", 400, {
+            **config, "csrf": acsrf, "status": "bad", "request_method": "POST",
+            "request_payload": draft_token, "bearer_token": draft_token,
+            "confirm_post": "on"})
+        assert draft_token not in redacted
         alice.call("/my/new", 303, {**config, "csrf": acsrf})
         private_id = sql(f"SELECT id FROM services WHERE name='Private {prefix}';")
         private = "/my/" + private_id
@@ -125,15 +148,22 @@ def main():
         assert "<dialog" in editor and "data-edit-fallback" in editor
         invalid_edit = alice.call(private, 400, {**config, "csrf": acsrf, "interval": "invalid"})
         assert "open data-edit-error" in invalid_edit and "service-edit-error" in invalid_edit
+        assert "name='interval' value='invalid'" in invalid_edit
+        assert "Os dados anteriores continuam em uso" in invalid_edit
+        assert "60" == sql(f"SELECT interval_seconds FROM services WHERE id='{private_id}'")
         invalid_host = alice.call(private, 400, {**config, "csrf": acsrf, "url": "https://127.0.0.1/"})
         assert "open data-edit-error" in invalid_host and "https://127.0.0.1/" not in invalid_host
-        assert config["url"] in invalid_host
+        assert config["url"] in invalid_host and "name='url' value=''" in invalid_host
         alice.call(private, 303, {**config, "csrf": acsrf, "interval": "90"}, location=private)
         assert "name='interval' value='90'" in alice.call(private, 200)
         custom = {**config, "csrf": acsrf, "interval": "90", "enabled": "",
                   "request_method": "POST", "request_payload": '{"fixture":"<script>"}',
                   "request_content_type": "application/json", "expected_body": "fixture-ok"}
-        alice.call(private, 400, custom)
+        missing_confirmation = alice.call(private, 400, custom)
+        assert "Confirme que o POST" in missing_confirmation
+        assert "value='POST' selected" in missing_confirmation and "fixture-ok" in missing_confirmation
+        assert "checked" not in re.search(r"<input[^>]+name='enabled'[^>]*>", missing_confirmation)[0]
+        assert "checked" not in re.search(r"<input[^>]+name='confirm_post'[^>]*>", missing_confirmation)[0]
         alice.call(private, 303, {**custom, "confirm_post": "on"}, location=private)
         editor = alice.call(private, 200)
         assert "fixture-ok" in editor and "&lt;script&gt;" in editor
@@ -195,6 +225,8 @@ def main():
         changed_target = {**json_config, "url": target + "changed"}
         denied = alice.call(private, 400, changed_target)
         assert "remova ou substitua" in denied
+        assert f"name='url' value='{changed_target['url']}'" in denied
+        assert "Os dados anteriores continuam em uso" in denied
         assert cipher == sql(f"SELECT bearer_token_ciphertext FROM services WHERE id='{private_id}';")
         assert probe_token not in denied and cipher not in denied
         bob.call(private, 404, {**json_config, "csrf": bcsrf, "bearer_token": "fixture-unauthorized"})
