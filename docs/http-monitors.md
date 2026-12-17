@@ -23,7 +23,7 @@ Configure the target URL, interval, expected HTTP status and an optional respons
 
 The actual HTTP status and elapsed latency remain visible. If the HTTP status itself differs, that reason takes precedence.
 
-POST is disabled by default in both deployment profiles. Set PULSEBEAM_POST_HOSTS to a comma-separated subset of PULSEBEAM_MANAGED_HOSTS that explicitly allows recurring POST; apply the Compose configuration to restart both web and monitor. Removing the host prevents future sends after the monitor restarts, even for an existing POST configuration.
+POST is disabled by default for every installation. Set PULSEBEAM_POST_HOSTS to a comma-separated subset of PULSEBEAM_MANAGED_HOSTS that explicitly allows recurring POST; apply the Compose configuration to restart both web and monitor. Removing the host prevents future sends after the monitor restarts, even for an existing POST configuration.
 
 POST supports an optional request payload (8 KiB) and a fixed selection of Content-Type values. The user must confirm every save of POST configuration. POST is repeated at the configured interval, so only use a deliberately safe, test-oriented endpoint; do not point it at payments, email sending, destructive operations or a resource creation endpoint that changes production state. Use synthetic payloads and expectations, not tokens, credentials, personal or sensitive data. The configuration is stored in the database and displayed to its owner, not encrypted separately.
 

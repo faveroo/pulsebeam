@@ -10,23 +10,21 @@ PulseBeam aims to address this problem through a centralized monitoring platform
 
 ## Product vision
 
-PulseBeam is a collaborative monitoring platform for the availability and health of digital services.
-
-It is divided into two main experiences:
-
-### PulseBeam Community
-
-A public area for relevant digital services used by many people. Public service pages may include automated status, uptime, average latency, historical charts, health score, incidents, community reports, comments, and followers.
+PulseBeam is a self-hosted monitoring platform for the availability and health of digital services. Each operator runs and controls their own instance and data.
 
 ### My PulseBeam
 
-A private area where authenticated users can monitor their own endpoints and systems without publishing them to the community. Private services keep their monitoring data, metrics, incidents, and alerts restricted to authorized users.
+The core experience: authenticated users monitor their own endpoints and systems with private check history, metrics, incidents and alerts. Other accounts cannot see their monitors.
 
-Both experiences share the same Monitoring Engine.
+### Shared Status (optional)
+
+Operators may enable a separate shared Status page for administrator-published services. Viewers who can reach the installation can see approved status, uptime, latency, historical charts and Health Scores. Optional comments and failure reports stay disabled by default. There is no centralized hosted catalog.
+
+Both experiences share the same Monitoring Engine and PostgreSQL database. See [self-hosting](self-hosting.md).
 
 ## General objective
 
-Develop a collaborative platform using Gleam and the BEAM ecosystem to continuously monitor the availability and performance of digital services, APIs, and endpoints, allowing users to follow operational history, health indicators, and community-reported incidents.
+Develop a self-hosted platform using Gleam and the BEAM ecosystem to continuously monitor the availability and performance of digital services, APIs, and endpoints, allowing users to follow operational history, health indicators, and community-reported incidents.
 
 ## Specific objectives
 
@@ -37,7 +35,7 @@ Develop a collaborative platform using Gleam and the BEAM ecosystem to continuou
 - Calculate availability over relevant periods.
 - Define a Health Score between 0 and 100 based on objective monitoring data.
 - Allow authenticated users to maintain private endpoints in My PulseBeam.
-- Maintain a curated public Community catalog.
+- Allow operators to maintain an optional curated shared Status catalog.
 - Allow users to favorite public services and receive alerts about incidents.
 - Allow authenticated users to report possible failures and comment on public services.
 - Keep automated monitoring separate from community perception.
@@ -53,9 +51,9 @@ Develop a collaborative platform using Gleam and the BEAM ecosystem to continuou
 - Web/API access to monitoring data.
 - Authentication.
 - Private user endpoints.
-- Public Community services.
+- Optional shared Status services.
 - Favorites and incident notifications.
-- Community reports and comments.
+- Optional reports and comments on shared services.
 - Basic administration and moderation.
 
 ## Out of scope for v1.0

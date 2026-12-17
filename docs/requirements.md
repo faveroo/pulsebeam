@@ -1,6 +1,6 @@
 # Requirements
 
-This document records the functional requirements, non-functional requirements, and initial business rules for PulseBeam.
+This document records the functional requirements, non-functional requirements, and initial business rules for PulseBeam. My PulseBeam is the core experience of a single self-hosted installation. The historical “Community” requirements refer to optional, explicitly enabled Status features within that installation, not a central hosted catalog.
 
 ## Functional requirements
 
@@ -32,14 +32,14 @@ This document records the functional requirements, non-functional requirements, 
 
 - **RF19** — Authenticated users must be able to create private endpoints.
 - **RF20** — A private endpoint must only be accessible to its owner or explicitly authorized users in future versions.
-- **RF21** — The system must maintain a public Community catalog.
-- **RF22** — Public services must be viewable without authentication.
+- **RF21** — The operator may enable a shared Status catalog; new installations are private by default.
+- **RF22** — Explicitly published Status services must be viewable without authentication by anyone who can reach that installation; Status routes are disabled otherwise.
 - **RF23** — The system must distinguish Community services from private services.
 - **RF24** — Private services must not appear in public searches, rankings, or public pages.
 
 ### Users
 
-- **RF25** — The system must support user registration.
+- **RF25** — The system must support operator-controlled registration, disabled by default.
 - **RF26** — The system must support authentication.
 - **RF27** — Authenticated users must have a `My PulseBeam` area.
 - **RF28** — Users must be able to view their private services.
