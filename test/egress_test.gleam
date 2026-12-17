@@ -7,6 +7,10 @@ pub fn public_and_mixed_dns_answers_test() {
     == Ok("8.8.8.8")
   assert egress.validate_addresses(["8.8.8.8", "10.1.2.3"], "") == Error(Nil)
   assert egress.validate_addresses([], "") == Error(Nil)
+  assert egress.validate_addresses(["8.8.8.8", "not-an-ip"], "") == Error(Nil)
+  assert egress.validate_addresses(["127.1"], "") == Error(Nil)
+  assert egress.validate_addresses(["0x7f000001"], "") == Error(Nil)
+  assert egress.validate_addresses(["999.0.0.1"], "") == Error(Nil)
 }
 
 pub fn special_addresses_are_denied_test() {
@@ -15,7 +19,7 @@ pub fn special_addresses_are_denied_test() {
     "172.16.0.1", "192.168.0.1", "192.0.2.1", "198.18.1.1", "224.0.0.1",
     "255.255.255.255", "::", "::1", "::ffff:127.0.0.1", "::ffff:8.8.8.8",
     "fe80::1", "fc00::1", "ff02::1", "64:ff9b::808:808", "2001:db8::1",
-    "2002::1",
+    "2002::1", "168.63.129.16",
   ]
   |> list.each(fn(address) {
     assert egress.validate_addresses([address], "") == Error(Nil)

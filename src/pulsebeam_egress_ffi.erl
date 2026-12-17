@@ -7,7 +7,9 @@ resolve_host(Host, CIDRs) ->
         {ok, Ranges} ->
             Parent = self(),
             Ref = make_ref(),
-            {Pid, Monitor} = spawn_monitor(fun() ->
+            %% Link cancellation to the check process: a killed/replaced monitor
+            %% must not leave a detached DNS resolution worker.
+            {Pid, Monitor} = spawn_opt(fun() ->
                 Result = try
                     %% Absolute name: never try resolver search suffixes.
                     Name = binary_to_list(Host) ++ ".",
@@ -17,16 +19,22 @@ resolve_host(Host, CIDRs) ->
                     end
                 catch _:_ -> {error, nil}
                 end,
+                %% DNS has finished; remove link before normal exit so even
+                %% callers trapping exits do not accumulate EXIT messages.
+                unlink(Parent),
                 Parent ! {Ref, Result}
-            end),
+            end, [link, monitor]),
             receive
                 {Ref, Result} ->
                     erlang:demonitor(Monitor, [flush]),
                     Result;
                 {'DOWN', Monitor, process, Pid, _} -> {error, nil}
             after 3000 ->
+                %% Unlink first so killing the timed-out worker cannot kill
+                %% the check process. Wait for DOWN before flushing its reply.
+                unlink(Pid),
                 exit(Pid, kill),
-                erlang:demonitor(Monitor, [flush]),
+                receive {'DOWN', Monitor, process, Pid, _} -> ok end,
                 receive {Ref, _} -> ok after 0 -> ok end,
                 {error, nil}
             end;
